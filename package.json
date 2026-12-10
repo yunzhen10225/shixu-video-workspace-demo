@@ -1,0 +1,11 @@
+{
+  "name": "shixu-video-workspace-demo",
+  "version": "0.4.0-demo",
+  "private": true,
+  "type": "module",
+  "description": "拾序 · AI Native 出海短视频内容协同与隔离盲评工作台（云端免登录 Demo）",
+  "scripts": {
+    "export:local": "node --disable-warning=ExperimentalWarning scripts/export-demo.mjs",
+    "dev": "node scripts/dev-server.mjs"
+  }
+}

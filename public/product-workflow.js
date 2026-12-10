@@ -1,0 +1,169 @@
+const steps = [
+  ['research', '选题'], ['methods', '选方法卡'], ['script', '写脚本'],
+  ['experiment', '开头 A/B'], ['publication', '登记发布'], ['data', '回填数据'], ['review', '复盘']
+];
+
+export const productFlowPanel = (work, esc) => work.product_workflow
+  ? `<section class="panel" data-product-flow-panel="${esc(work.id)}" aria-label="产品创作流程">
+       <h2>产品创作流程</h2><p role="status">正在读取进度…</p>
+     </section>` : '';
+
+export function initProductFlow({ api, esc, modal, refresh, openWork, getState, toast }) {
+  const endpoint = key => '/works/' + encodeURIComponent(key) + '/product-workflow';
+  const close = () => document.querySelector('#dialog').close();
+  const field = (label, name, value = '', max = 800, required = true) =>
+    `<div class="field"><label for="flow-${name}">${label}</label>
+       <textarea rows="2" id="flow-${name}" name="${name}" maxlength="${max}" ${required ? 'required' : ''}>${esc(value)}</textarea></div>`;
+  const actions = (name, label, primary = true) =>
+    `<button type="button" class="btn${primary ? ' primary' : ''}" data-product-flow-action="${name}">${label}</button>`;
+  const submit = label => `<div class="form-foot"><button type="submit" class="btn primary">${label}</button></div>`;
+  const testLink = (key, experiment) =>
+    `<button type="button" class="btn primary" data-opening-tests="${esc(key)}" data-opening-test-id="${esc(experiment.id)}">打开本轮 A/B</button>`;
+  const busy = state => ['queued', 'running', 'waiting_user'].includes(state.status);
+  const brief = (research, ids) => research?.buyer_question
+    ? `<p><strong>买家问题</strong>　${esc(research.buyer_question)}</p>
+       <p><strong>画面要证明</strong>　${esc(research.proof)}</p>${ids.length ? `<p>已选 ${ids.length} 张方法卡</p>` : ''}` : '';
+
+  function stepContent(key, state) {
+    if (state.status === 'cancelled') return '<p>该任务已暂停。</p>';
+    switch (state.stage) {
+      case 'research':
+        if (busy(state)) return '<p>需求研究进行中。需要补充信息时，问题会回到这个作品。</p>';
+        if (state.research_approved) return actions('research', '确认选题并进入选卡');
+        if (state.research_result_id) return actions('gate', '验收需求与证据');
+        return actions('run', '开始需求研究');
+      case 'methods':
+        return `<div class="card-actions"><button type="button" class="btn primary" data-creative-plan="${esc(key)}">找方法卡</button>
+          ${actions('methods-skip', '本轮不借用方法卡', false)}</div>`;
+      case 'script':
+        return busy(state) ? '<p>脚本运行中，结果会接回当前选题和方法。</p>' : actions('run', '按选题和方法写脚本');
+      case 'experiment':
+        return state.opening
+          ? actions('opening', '用当前脚本建首句 A/B')
+          : '<p>首镜需要一条能单独替换的口播，正文需要独立镜头。修订脚本后即可建立首句 A/B。</p>';
+      case 'publication':
+        return '<p>先检查成片的动作和完整口播，再登记 A、B 实际发布的视频及版本。</p>' + testLink(key, state.experiment);
+      case 'data': {
+        const messages = {
+          awaiting_snapshots: '给 A、B 回填同一采集窗口的数据。商品卡自然单留给复盘单列。',
+          mismatched_windows: 'A、B 已登记数据窗口不同，请补一对等长窗口的快照。',
+          mismatched_contexts: '平台、账号或流量来源不一致，暂不能对照。',
+          missing_common_metrics: '两版需要至少一项同口径指标，请核对报表。'
+        };
+        return `<p>${esc(messages[state.experiment.comparison.status] || '等待可比较的 A/B 数据。')}</p>` + testLink(key, state.experiment);
+      }
+      case 'review':
+        if (state.review) return `<p>复盘任务已建立，使用匹配的 ${esc(state.review.window_hours)} 小时数据。</p>
+          <button type="button" class="btn primary" data-work="${esc(state.review.id)}">查看复盘任务</button>`;
+        return actions('review', '用匹配数据开始复盘') + testLink(key, state.experiment);
+      case 'reviewed':
+        return `<button type="button" class="btn primary" data-work="${esc(state.review.id)}">查看复盘结果</button>`;
+      default:
+        return '';
+    }
+  }
+
+  async function load() {
+    const panel = document.querySelector('[data-product-flow-panel]');
+    if (!panel) return;
+    const key = panel.dataset.productFlowPanel;
+    try {
+      const state = await api(endpoint(key));
+      if (!panel.isConnected) return;
+      panel.productFlowState = state;
+      const current = state.stage === 'reviewed' ? 'review' : state.stage;
+      panel.innerHTML = `<h2>产品创作流程</h2><div class="step-list">${steps.map(([id, label]) =>
+        `<span class="${id === current ? 'current' : ''}"${id === current ? ' aria-current="step"' : ''}>${label}</span>`).join('')}</div>
+        ${brief(state.research, state.method_ids)}
+        <div class="product-flow-next">${stepContent(key, state)}</div>`;
+    } catch (error) {
+      if (panel.isConnected) panel.querySelector('p').textContent = error.message;
+    }
+  }
+
+  function intake() {
+    const materials = getState().assets.filter(asset => ['product', 'evidence', 'media'].includes(asset.category) &&
+      !['rejected', 'superseded', 'disabled'].includes(asset.use_status));
+    modal('新建产品', `<form id="product-flow-form" data-flow-kind="create">
+      <div class="field"><label for="flow-title">产品名称</label><input id="flow-title" name="title" maxlength="120" required></div>
+      ${field('目标市场和已知情况（选填）', 'brief', '', 4000, false)}
+      <div class="field"><label for="flow-duration">成片时长上限（秒）</label>
+        <input id="flow-duration" type="number" name="duration" min="4" max="30" value="15" required></div>
+      ${materials.length ? `<div class="field"><label for="flow-assets">已有商品或买家资料（选填）</label>
+        <select name="asset_ids" id="flow-assets" multiple size="4">${materials.map(asset =>
+          `<option value="${esc(asset.id)}">${esc(asset.title)}</option>`).join('')}</select></div>` : ''}
+      ${submit('创建并开始需求研究')}</form>`);
+  }
+
+  const workflowForm = (key, state, action, title, fields, label) => modal(title,
+    `<form id="product-flow-form" data-flow-kind="${action}" data-work-key="${esc(key)}">
+       <input type="hidden" name="revision" value="${esc(state.revision)}">${fields}${submit(label)}
+     </form>`);
+
+  document.addEventListener('click', async event => {
+    const trigger = event.target.closest('button');
+    if (!trigger) return;
+    if (trigger.hasAttribute('data-new-product')) return intake();
+    const action = trigger.dataset.productFlowAction;
+    if (!action) return;
+    const panel = trigger.closest('[data-product-flow-panel]');
+    const key = panel.dataset.productFlowPanel;
+    const state = panel.productFlowState;
+    try {
+      if (action === 'run') return document.querySelector('[data-run="' + key + '"]')?.click();
+      if (action === 'gate') return document.querySelector('[data-gate-open="' + key + '"]')?.click();
+      if (action === 'methods-skip') {
+        await api(endpoint(key) + '/methods-skip', 'POST', { revision: state.revision });
+        return load();
+      }
+      if (action === 'research') return workflowForm(key, state, action, '确认选题',
+        `<input type="hidden" name="result_id" value="${esc(state.research_result_id)}">
+         ${field('一个买家问题', 'buyer_question', state.research?.buyer_question)}
+         ${field('一个可拍的商品证明', 'proof', state.research?.proof, 1000)}
+         ${field('已有或待补的可拍素材', 'material_notes', state.research?.material_notes, 2000, false)}`, '保存并进入选卡');
+      if (action === 'opening') return workflowForm(key, state, action, '只改首句的 A/B',
+        `<input type="hidden" name="script_id" value="${esc(state.script_id)}">
+         <p><strong>A 版来自当前脚本</strong>　${esc(state.opening.first_line)}</p>
+         ${field('B 版首句', 'alternative', state.opening.alternative, 500)}
+         <p>画面、正文、口播人、片尾与切点共用。只换首句后配和它的字幕。</p>`, '建立 A/B');
+      if (action === 'review') return workflowForm(key, state, action, '复盘本轮 A/B',
+        `<input type="hidden" name="experiment_id" value="${esc(state.experiment.id)}">
+         <p>匹配窗口 ${esc(state.experiment.comparison.window_hours)} 小时。</p>
+         ${field('商品卡自然单与来源（选填）', 'product_card_note', '', 1500, false)}`, '开始复盘');
+    } catch (error) { toast(error.message); }
+  });
+
+  document.addEventListener('submit', async event => {
+    const form = event.target;
+    if (form.id !== 'product-flow-form') return;
+    event.preventDefault();
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    const data = new FormData(form);
+    const { flowKind, workKey } = form.dataset;
+    try {
+      if (flowKind === 'create') {
+        const work = await api('/works', 'POST', {
+          product_workflow: true, run: true, title: data.get('title'), brief: data.get('brief'),
+          creative_requirements: { max_duration_seconds: Number(data.get('duration')) }, asset_ids: data.getAll('asset_ids')
+        });
+        close();
+        return await openWork(work.id);
+      }
+      const payload = { ...Object.fromEntries(data), revision: Number(data.get('revision')) };
+      const result = await api(endpoint(workKey) + '/' + flowKind, 'POST', payload);
+      close();
+      if (flowKind === 'review') return await openWork(result.id);
+      await refresh();
+      if (flowKind === 'opening') {
+        document.querySelector('[data-opening-test-id="' + result.id + '"]')?.focus();
+        toast('A/B 已建立，等待登记实际发布。');
+      }
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message);
+    }
+  });
+  return load;
+}
+

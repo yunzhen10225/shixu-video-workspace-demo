@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>拾序 · AI Native 出海短视频工作台（在线 Demo）</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/demo.css">
+</head>
+<body>
+  <div id="demo-banner" class="demo-banner">
+    <div class="demo-banner-left">
+      <span class="demo-pill">CLOUD SANDBOX</span>
+      <span class="demo-desc">免登录在线演示 · 已加载「登山杖 · TikTok 美区」精选脱敏案例（原库 539 条素材精简展示）</span>
+    </div>
+    <div class="demo-banner-actions">
+      <button type="button" class="demo-btn primary" id="demo-open-eval">🧪 体验 7 维盲评</button>
+      <button type="button" class="demo-btn" id="demo-open-feishu">💬 模拟飞书卡片</button>
+      <button type="button" class="demo-btn" id="demo-open-arch">🧭 系统架构</button>
+      <button type="button" class="demo-btn subtle" id="demo-reset">↺ 重置</button>
+    </div>
+  </div>
+  <div id="app"><div class="boot">正在加载拾序云端沙盒…</div></div>
+  <dialog id="dialog"></dialog>
+  <dialog id="demo-dialog"></dialog>
+  <div id="toast" role="status"></div>
+  <script src="/demo-adapter.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
