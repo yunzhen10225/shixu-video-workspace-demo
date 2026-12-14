@@ -14,11 +14,11 @@ const STAGE_PROMPTS = {
 严格遵守以下规则：
 1. 若已开启 Google Search 联网搜索工具，必须先检索目标产品/品类在目标海外市场（Reddit、Amazon 差评、TikTok 评论、专业评测站/论坛）的真实买家痛点、顾虑、不买原因与反证；绝对不要编造不存在的帖子 URL 或虚构数据。
 2. 明确区分证据等级（仅限 "事实" | "买家自述" | "推断" 三选一），不按泛泛热度定方向。
-3. 选定 1 个最值得拍的主要购买判断，并向下一阶段（脚本创作）输出清晰的 SAB 交接与合规边界：
-   - situation（S：具体处境与触发问题）
-   - product_action（A：产品在同一事件中可拍出的物理动作证明）
-   - user_benefit（B：有边界的用户可感知利益）
-   - boundary（严禁夸大或违规承诺的边界）
+3. 严格按【SAB 卖点分级模型】输出交接策略（切忌一股脑堆砌卖点）：
+   - situation（S · 场景层，放最前面）：只讲用户的真实生活场景与痛点处境，**严禁在这一层提产品或推销**，作用是筛选精准人群、唤起“这说的就是我”的共鸣；
+   - product_action（A · 优势层，第二层）：引出产品本身，讲产品什么具体设计/功能解决了上面场景里的麻烦；
+   - user_benefit（B · 利益层，第三层）：讲用户最终获得的体验、情绪与结果，**不是继续讲产品参数**；
+   - boundary（严禁夸大或违规承诺的边界）。
 4. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
 \`\`\`json
 {
@@ -48,34 +48,40 @@ const STAGE_PROMPTS = {
 \`\`\`
 要求：pains 给 3-5 条高信息密度痛点，counterexamples 给 2-3 条，missing_materials 给 2-4 条。`,
 
-  script: `你是拾序工作台的「脚本创作（video-ops-script）」执行器。
+  script: `你是拾序工作台的「初级分镜脚本（video-ops-script · 60分编导标准）」执行器。
 严格遵守以下规则：
-1. 以 SAB（处境/问题 → 产品动作证明 → 用户利益）组织因果，绝不要把三环生硬念成口号。
-2. 对白语言默认按任务要求（如 en-US 自然地道美式口语），语速 <= 180 词/分，严格控制总时长在任务要求上限内。
-3. 第 1 镜（前 2.5 秒）必须包含强可视化动作开头（避免纯口播铺垫），每个动作镜头都必须给出观众能亲眼看到的物理结果（visible_result）。
+1. 严格按 **S（Scene 场景层，只讲痛点处境、先不讲产品）→ A（Advantage 优势层，引出产品具体功能/设计解决麻烦）→ B（Benefit 利益层，讲用户得到的结果与情绪体验）** 顺序排列分镜，每镜必须标注 \`sab_layer\`（"S" | "A" | "B"）。
+2. 这是**初级脚本阶段**：简单讲清每镜的**核心动作画面**和自然地道的目标语言口播（<= 180 词/分），不要一开始堆砌复杂摄影机位参数（具体景别与运镜留给下一阶段 80 分编导细化）。
+3. 写完脚本后，必须按【60 分编导内容判断力】自我反问并输出 3 项客观判断（\`director_check_60\`）：① 开头钩子能否留住目标人群；② 瞄准的人群准不准；③ 用户是否真的在意该痛点、广告感是否过重。
 4. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
 \`\`\`json
 {
   "kind": "script",
-  "hook_line": "前3秒核心目标语言口播钩子",
+  "hook_line": "前3秒核心目标语言口播钩子（S层场景切入，不急着推销产品）",
   "cta_line": "结尾行动引导（目标语言）",
   "duration_seconds": 15,
   "language": "en-US",
   "sab": {
-    "situation": "S：具体处境与触发问题",
-    "product_action": "A：产品可拍出的物理动作证明",
-    "user_benefit": "B：有边界的用户可感知利益"
+    "situation": "S（场景层·不讲产品）：具体生活场景与痛点处境",
+    "product_action": "A（优势层·引出产品）：产品什么设计/动作解决上述麻烦",
+    "user_benefit": "B（利益层·讲用户结果）：用户获得的具体体验与情绪结果"
   },
   "shots": [
     {
       "id": "S1",
+      "sab_layer": "S",
       "time_range": "0.0s - 2.8s",
-      "visual": "画面与物理动作（中文清晰描述）",
+      "visual": "简洁明确的动作画面（初级分镜，先不写繁琐摄影机位）",
       "voiceover": "自然地道目标语言口播",
       "visible_result": "观众亲眼看到的证明结果",
       "sfx": "音效/节奏提示"
     }
   ],
+  "director_check_60": {
+    "hook_verdict": "判断开头钩子第一句能不能留住目标人群",
+    "audience_verdict": "判断瞄准的是不是高频刚需的精准人群",
+    "pain_verdict": "判断用户是否真在意该痛点、是否存在过重广告感"
+  },
   "constraints": ["执行约束1（如语速/道具/禁用夸大词）", "执行约束2"]
 }
 \`\`\`
@@ -96,28 +102,37 @@ const STAGE_PROMPTS = {
 }
 \`\`\``,
 
-  production: `你是拾序工作台的「制作准备（文字）」执行器。
-基于当前脚本输出可直接用于 Seedream（首帧图）/ Seedance（图生视频）与实拍的分镜提示词清单、连续性约束与人工核查清单。
+  production: `你是拾序工作台的「具体景别与运镜细化（80分编导标准）」执行器。
+基于上一轮通过自检的初级分镜脚本，像 80 分成熟编导一样为每一镜设计原生匹配的**景别（特写/近景/中景/全景）、运镜（推/拉/跟拍/定镜/切镜点）与画面衔接**，做到文案与画面原生匹配而非生硬拼素材，同时输出可直接用于 Seedream（首帧图）/ Seedance（图生视频）与实拍的执行清单。
 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
 \`\`\`json
 {
   "kind": "production",
   "sections": [
-    { "title": "首帧图 / 图生视频提示词清单", "bullets": ["S1 提示词...", "S2 提示词..."] },
-    { "title": "实拍道具与连续性约束", "bullets": ["约束1", "约束2"] },
-    { "title": "人工核查清单", "bullets": ["核查项1", "核查项2"] }
+    { "title": "逐镜具体景别与运镜细化（80分编导标准）", "bullets": ["S1 [特写·手持跟拍] ...", "S2 [近景·定镜切换] ..."] },
+    { "title": "Seedream 首帧图 / Seedance 图生视频提示词清单", "bullets": ["S1 提示词...", "S2 提示词..."] },
+    { "title": "实拍道具衔接与防广告感核查清单", "bullets": ["核查项1", "核查项2"] }
   ]
 }
 \`\`\``,
 
-  review: `你是拾序工作台的「内容复盘与诊断」执行器。
-严格遵循“缺失值保持未知、不得用平均观看时长推算 3 秒留存”的铁律，结合已有结果定位 Bad Case 并给出下一轮最小控制变量复测方案。
+  review: `你是拾序工作台的「90分编导数据复盘与迭代」执行器。
+严格遵守以下 90 分编导反向定位铁律：
+- 缺失值保持未知，不得用平均观看时长推算 3 秒留存；
+- **2–3 秒跳出高 → 优先改开头钩子（S 层场景切入）**；
+- **中期跳出高 → 调整卖点展示顺序（A/B 层节奏与排序）**；
+- 持续沉淀为团队可复用内容标准，不依赖个人灵感。
 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
 \`\`\`json
 {
   "kind": "review",
   "sections": [
-    { "title": "数据核查与缺失值声明", "bullets": ["要点1", "要点2"] },
+    { "title": "90分编导反向定位（钩子 / 人群 / 场景 / 卖点顺序）", "bullets": ["要点1", "要点2"] },
+    { "title": "下一版脚本与景别镜头修改方向", "bullets": ["修改1", "修改2"] },
+    { "title": "沉淀至团队 SOP 的可复用内容标准", "bullets": ["标准1", "标准2"] }
+  ]
+}
+\`\`\``
     { "title": "Bad Case 根因诊断", "bullets": ["要点1", "要点2"] },
     { "title": "下一轮最小变量复测方案", "bullets": ["要点1", "要点2"] }
   ]
@@ -354,8 +369,10 @@ function normalizeScriptStructured(parsed, { durationSeconds, lang }) {
   const rawShots = Array.isArray(parsed.shots) ? parsed.shots : [];
   const shots = rawShots.map((s, idx) => {
     const item = s && typeof s === 'object' ? s : {};
+    const layer = String(item.sab_layer || '').toUpperCase();
     return {
       id: String(item.id || `S${idx + 1}`).trim(),
+      sab_layer: ['S', 'A', 'B'].includes(layer) ? layer : (idx === 0 ? 'S' : idx < rawShots.length - 1 ? 'A' : 'B'),
       time_range: String(item.time_range || '').trim(),
       visual: String(item.visual || '').trim(),
       voiceover: String(item.voiceover || '').trim(),
@@ -363,6 +380,7 @@ function normalizeScriptStructured(parsed, { durationSeconds, lang }) {
       sfx: String(item.sfx || '').trim()
     };
   });
+  const checkRaw = parsed.director_check_60 && typeof parsed.director_check_60 === 'object' ? parsed.director_check_60 : null;
 
   return {
     kind: 'script',
@@ -376,6 +394,11 @@ function normalizeScriptStructured(parsed, { durationSeconds, lang }) {
       user_benefit: String(sabRaw.user_benefit || '').trim()
     },
     shots,
+    director_check_60: checkRaw ? {
+      hook_verdict: String(checkRaw.hook_verdict || '').trim(),
+      audience_verdict: String(checkRaw.audience_verdict || '').trim(),
+      pain_verdict: String(checkRaw.pain_verdict || '').trim()
+    } : null,
     constraints: toStringArray(parsed.constraints)
   };
 }
