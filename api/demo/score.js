@@ -36,7 +36,7 @@ function deterministicSandboxScore(scriptText) {
       score: hasHook ? 4 : 3,
       confidence: 'high',
       reason: hasHook
-        ? '前3秒直接切入具体户外痛点/动作动作钩子（开扣调节/防滑），停滑动作明确；但可进一步强化第一帧视觉反差。'
+        ? '前3秒直接切入具体户外痛点/动作钩子（开扣调节/防滑），停滑动作明确；但可进一步强化第一帧视觉反差。'
         : '开头铺垫略长，建议将核心冲突动作前移至 0–1.5 秒内完成。'
     },
     AU: {

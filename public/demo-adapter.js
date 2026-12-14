@@ -24,10 +24,32 @@
     return stateCache;
   }
 
-  function saveState() {
+  const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function saveState(notify = false) {
+    let quotaExceeded = false;
     try {
       if (stateCache) localStorage.setItem(STORAGE_KEY, JSON.stringify(stateCache));
-    } catch {}
+    } catch {
+      quotaExceeded = true;
+      try {
+        if (stateCache) {
+          const slim = structuredClone(stateCache);
+          if (slim.demo_meta?.asset_data_map) {
+            for (const [k, v] of Object.entries(slim.demo_meta.asset_data_map)) {
+              if (v?.dataUrl && v.dataUrl.length > 262144) {
+                slim.demo_meta.asset_data_map[k] = { text: '（演示沙盒大文件仅保留在当前会话内存，刷新页面后需重新上传）' };
+              }
+            }
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+        }
+      } catch {}
+    }
+    if (notify) {
+      window.dispatchEvent(new CustomEvent('shixu:state-changed'));
+    }
+    return !quotaExceeded;
   }
 
   function jsonResp(data, status = 200) {
@@ -76,10 +98,20 @@
       return jsonResp(state);
     }
 
-    // 2. Asset file proxy to /demo-assets/*
+    // 2. Asset file proxy to /demo-assets/* or sandbox uploads
     const assetMatch = path.match(/^\/api\/assets\/([^/]+)\/file$/);
     if (assetMatch && method === 'GET') {
       const id = decodeURIComponent(assetMatch[1]);
+      const inlineData = state.demo_meta?.asset_data_map?.[id];
+      if (inlineData) {
+        if (inlineData.dataUrl) {
+          return origFetch(inlineData.dataUrl);
+        }
+        return new Response(inlineData.text || '', {
+          status: 200,
+          headers: { 'content-type': 'text/plain; charset=utf-8' }
+        });
+      }
       const mapped = state.demo_meta?.asset_file_map?.[id];
       if (mapped) return origFetch(mapped);
       const asset = (state.assets || []).find(a => a.id === id);
@@ -87,6 +119,69 @@
         status: 200,
         headers: { 'content-type': 'text/plain; charset=utf-8' }
       });
+    }
+
+    const assetRejectMatch = path.match(/^\/api\/assets\/([^/]+)\/reject$/);
+    if (assetRejectMatch && method === 'POST') {
+      const id = decodeURIComponent(assetRejectMatch[1]);
+      const asset = (state.assets || []).find(a => a.id === id);
+      if (!asset) return jsonResp({ error: '未找到对应素材' }, 404);
+      asset.use_status = 'rejected';
+      asset.rejection_note = String(body.note || '').trim();
+      saveState(true);
+      return jsonResp({ ok: true, id });
+    }
+
+    if (['/api/upload', '/api/assets', '/api/notes', '/api/creative-references'].includes(path) && method === 'POST') {
+      const id = 'asset-live-' + Math.random().toString(16).slice(2, 10);
+      const isUpload = path === '/api/upload';
+      const isRef = path === '/api/creative-references';
+      const rawName = String(body.name || body.path || '').trim();
+      const extMatch = rawName.match(/(\.[a-z0-9]{1,6})$/i);
+      const extension = isUpload ? (extMatch ? extMatch[1].toLowerCase() : '.bin') : (path === '/api/assets' && extMatch ? extMatch[1].toLowerCase() : '.md');
+      const asset = {
+        id,
+        title: String(body.title || rawName || (isRef ? '创作参考' : '新建素材')).trim(),
+        category: isRef ? 'reference' : (body.category || 'evidence'),
+        origin: body.origin || (isRef ? 'document' : 'unknown'),
+        extension,
+        size: isUpload && body.base64 ? Math.round((String(body.base64).length * 3) / 4) : new Blob([String(body.content || body.note || '')]).size || 1024,
+        path: body.path || `sandbox/${id}${extension}`,
+        source_url: body.source_url || '',
+        market: body.market || '美国 (US)',
+        rights: body.rights || '沙盒演示',
+        tags: Array.isArray(body.tags) ? body.tags : [],
+        note: String(body.content || body.note || '').trim(),
+        use_status: 'active',
+        verification: 'sandbox_added',
+        sha256: 'sandbox-' + id.slice(-8),
+        ...(isRef ? {
+          method_roles: Array.isArray(body.method_roles) ? body.method_roles : [],
+          creative_reference: {
+            source: body.source || 'own',
+            start_seconds: Number(body.start_seconds || 0),
+            end_seconds: Number(body.end_seconds || 0)
+          }
+        } : {})
+      };
+      state.demo_meta = state.demo_meta || {};
+      state.demo_meta.asset_data_map = state.demo_meta.asset_data_map || {};
+      if (isUpload && body.base64) {
+        const mimeMap = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/csv', '.json': 'application/json' };
+        const mime = mimeMap[extension] || 'application/octet-stream';
+        state.demo_meta.asset_data_map[id] = { dataUrl: `data:${mime};base64,${body.base64}` };
+      } else if (body.content) {
+        state.demo_meta.asset_data_map[id] = { text: String(body.content) };
+      }
+      state.assets = state.assets || [];
+      state.assets.unshift(asset);
+      state.activity = state.activity || [];
+      state.activity.unshift({ type: 'asset.imported', created_at: new Date().toISOString() });
+      const persisted = saveState(true);
+      if (!persisted && isUpload) {
+        toast('文件较大，已保存在当前会话内存（其他修改仍会持久保存）');
+      }
+      return jsonResp(asset, 201);
     }
 
     // 3. Cards answer
@@ -103,15 +198,17 @@
           created_at: new Date().toISOString(),
           detail: `选择：${card.options?.[body.choice] || '已确认'}`
         });
-        saveState();
+        saveState(true);
       }
       return jsonResp({ ok: true, sandbox: true });
     }
 
     async function executeStageLive(work) {
+      if (work._inFlight) return;
+      work._inFlight = true;
       work.status = 'running';
       work.updated_at = new Date().toISOString();
-      saveState();
+      saveState(true);
       try {
         const previous_results = (state.results || []).filter(r => r.workId === work.id && !r.stale);
         const resp = await origFetch('/api/demo/run-stage', {
@@ -121,6 +218,7 @@
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || '云端执行失败');
+        if (work.status === 'cancelled') return;
         work.revision = (work.revision || 0) + 1;
         work.status = 'ready';
         work.updated_at = new Date().toISOString();
@@ -139,9 +237,10 @@
           created_at: new Date().toISOString()
         });
         state.activity.unshift({ type: 'work.result', created_at: new Date().toISOString() });
-        saveState();
-        toast(`「${work.title}」本轮真实 AI 执行完成（${data.latency_ms}ms）`);
+        saveState(true);
+        toast(`「${work.title}」本轮真实 AI 执行完成（${(data.latency_ms / 1000).toFixed(1)}s）`);
       } catch (err) {
+        if (work.status === 'cancelled') return;
         work.status = 'ready';
         work.updated_at = new Date().toISOString();
         state.results.unshift({
@@ -155,8 +254,10 @@
           next: '配置 Key 后点击「运行本轮」重试。',
           created_at: new Date().toISOString()
         });
-        saveState();
+        saveState(true);
         toast(err.message);
+      } finally {
+        delete work._inFlight;
       }
     }
 
@@ -184,10 +285,58 @@
       return jsonResp(w, 201);
     }
 
+    const workItemMatch = path.match(/^\/api\/works\/([^/]+)$/);
+    if (workItemMatch && method === 'PATCH') {
+      const id = decodeURIComponent(workItemMatch[1]);
+      const w = state.works.find(x => x.id === id);
+      if (!w) return jsonResp({ error: '未找到对应作品任务' }, 404);
+      if (body.title !== undefined) w.title = String(body.title).trim() || w.title;
+      if (body.brief !== undefined) w.brief = String(body.brief);
+      if (body.module !== undefined) w.module = body.module;
+      if (body.market !== undefined) w.market = body.market;
+      if (body.platform !== undefined) w.platform = body.platform;
+      if (Array.isArray(body.asset_ids)) w.asset_ids = body.asset_ids;
+      if (body.change_scope !== undefined) w.change_scope = body.change_scope;
+      if (Array.isArray(body.affected_shot_ids)) w.affected_shot_ids = body.affected_shot_ids;
+      if (body.continuation !== undefined) w.continuation = body.continuation;
+      if (body.creative_requirements) {
+        w.creative_requirements = { ...(w.creative_requirements || {}), ...body.creative_requirements };
+      }
+      if (w.status === 'cancelled') w.status = 'ready';
+      w.revision = (w.revision || 0) + 1;
+      w.updated_at = new Date().toISOString();
+      state.activity.unshift({ type: 'work.revised', created_at: new Date().toISOString() });
+      saveState(true);
+      return jsonResp(w);
+    }
+
+    if (workItemMatch && method === 'DELETE') {
+      const id = decodeURIComponent(workItemMatch[1]);
+      const exists = (state.works || []).some(x => x.id === id);
+      if (!exists) return jsonResp({ error: '未找到对应作品任务' }, 404);
+      state.works = (state.works || []).filter(x => x.id !== id);
+      state.results = (state.results || []).filter(r => r.workId !== id);
+      state.cards = (state.cards || []).filter(c => c.workId !== id);
+      saveState(true);
+      return jsonResp({ ok: true, deleted: id });
+    }
+
+    const workCancel = path.match(/^\/api\/works\/([^/]+)\/cancel$/);
+    if (workCancel && method === 'POST') {
+      const w = state.works.find(x => x.id === decodeURIComponent(workCancel[1]));
+      if (w) {
+        w.status = 'cancelled';
+        w.updated_at = new Date().toISOString();
+        state.activity.unshift({ type: 'work.cancelled', created_at: new Date().toISOString() });
+        saveState(true);
+      }
+      return jsonResp({ ok: true });
+    }
+
     const workRun = path.match(/^\/api\/works\/([^/]+)\/run$/);
     if (workRun && method === 'POST') {
-      const w = state.works.find(x => x.id === workRun[1]);
-      if (w) {
+      const w = state.works.find(x => x.id === decodeURIComponent(workRun[1]));
+      if (w && !w._inFlight) {
         void executeStageLive(w);
       }
       return jsonResp({ ok: true, running: true });
@@ -466,7 +615,7 @@
     const dlg = document.getElementById('demo-dialog');
     if (!dlg) return;
     dlg.innerHTML = `<div class="modal-head"><h2>${title}</h2><button class="close" id="demo-dlg-close" aria-label="关闭">×</button></div><div class="modal-body">${html}</div>`;
-    dlg.showModal();
+    if (!dlg.open) dlg.showModal();
     dlg.querySelector('#demo-dlg-close')?.addEventListener('click', () => dlg.close());
   }
 
@@ -511,11 +660,13 @@ Visual: Continuous trail shot switching grip height twice on uneven stone steps.
 [9-15s Value & CTA]
 VO: Built with aviation aluminum so it won't bend when you need support most. Tap the orange cart below to grab the pair before your next weekend hike.`;
 
+    const targetPill = workTitle ? `<div class="note" style="margin:8px 0 0;padding:8px 12px">当前盲评对象：<strong>${escHtml(workTitle)}</strong></div>` : '';
     showDemoModal('🧪 7 维防污染隔离盲评（Clean-context Eval）', `
       <p class="brief">复刻本地 <code>src/scoring.mjs</code> 核心协议：先做<strong>表现污染正则拦截</strong>，再按 HP/AU/NE/AD/BE/EX/CT 七维加权打分并输出 SHA-256 审计指纹。</p>
+      ${targetPill}
       <div class="field" style="margin-top:12px">
         <label>待盲评脚本文本（可直接编辑，或点下方按钮测试防污染拦截）</label>
-        <textarea id="demo-eval-input" rows="8">${sampleScript.replace(/</g, '&lt;')}</textarea>
+        <textarea id="demo-eval-input" rows="8">${escHtml(sampleScript)}</textarea>
       </div>
       <div class="card-actions" style="margin-top:8px">
         <button type="button" class="btn primary" id="demo-eval-run">运行 7 维隔离盲评</button>
@@ -546,35 +697,35 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         });
         const data = await res.json();
         if (!res.ok) {
-          out.innerHTML = `<div class="attention-card" style="border-color:#d56e3e;background:#fff5f2"><h3>🛡️ 隔离协议已阻断评分</h3><p>${data.error}</p></div>`;
+          out.innerHTML = `<div class="attention-card" style="border-color:#d56e3e;background:#fff5f2"><h3>🛡️ 隔离协议已阻断评分</h3><p>${escHtml(data.error)}</p></div>`;
           return;
         }
         const dimsHtml = Object.entries(data.dimensions || {}).map(([k, v]) => `
           <div class="eval-dim">
             <div class="eval-dim-top">
-              <strong>${k} · ${data.labels?.[k] || k}（权重 ${data.weights?.[k]}%）</strong>
-              <span><b>${v.score} / 5</b> · 置信度 ${v.confidence}</span>
+              <strong>${escHtml(k)} · ${escHtml(data.labels?.[k] || k)}（权重 ${escHtml(data.weights?.[k])}%）</strong>
+              <span><b>${escHtml(v.score)} / 5</b> · 置信度 ${escHtml(v.confidence)}</span>
             </div>
-            <div class="eval-bar"><span style="width:${(v.score / 5) * 100}%"></span></div>
-            <p>${v.reason}</p>
+            <div class="eval-bar"><span style="width:${Math.min(100, Math.max(0, (Number(v.score) / 5) * 100))}%"></span></div>
+            <p>${escHtml(v.reason)}</p>
           </div>
         `).join('');
         out.innerHTML = `
           <div class="eval-score-head">
             <div>
               <div style="font-size:11px;color:#5b6d58">七维加权诊断分（非销量预测）</div>
-              <div class="eval-total">${data.total} <span style="font-size:14px;font-weight:400">/ 100</span></div>
+              <div class="eval-total">${escHtml(data.total)} <span style="font-size:14px;font-weight:400">/ 100</span></div>
             </div>
             <div class="eval-meta">
               模式：${data.mode === 'live_llm' ? '云端实时 LLM' : '零成本沙盒评测'}<br>
-              耗时：${data.latency_ms} ms · 工具调用事件：${data.tool_events_observed}<br>
-              SHA-256：<code>${String(data.script_sha256 || '').slice(0, 14)}…</code>
+              耗时：${escHtml(data.latency_ms)} ms · 工具调用事件：${escHtml(data.tool_events_observed)}<br>
+              SHA-256：<code>${escHtml(String(data.script_sha256 || '').slice(0, 14))}…</code>
             </div>
           </div>
           ${dimsHtml}
         `;
       } catch (err) {
-        out.innerHTML = `<div class="note">评测请求失败：${err.message}</div>`;
+        out.innerHTML = `<div class="note">评测请求失败：${escHtml(err.message)}</div>`;
       } finally {
         btn.disabled = false;
         btn.textContent = '运行 7 维隔离盲评';
@@ -593,8 +744,8 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
           <span style="font-size:11px;opacity:.85">绑定接收人：ou_demo_reviewer</span>
         </div>
         <div class="feishu-body">
-          <strong>${openCard?.title || '阶段推进确认'}</strong>
-          <p style="margin:8px 0">${openCard?.text || '请确认当前脚本版本是否锁定并进入制作准备阶段。'}</p>
+          <strong>${escHtml(openCard?.title || '阶段推进确认')}</strong>
+          <p style="margin:8px 0">${escHtml(openCard?.text || '请确认当前脚本版本是否锁定并进入制作准备阶段。')}</p>
           <div class="feishu-kv">
             • 关联作品：TWSITTE 登山杖｜开头与节奏测试<br>
             • 隔离盲评：84.5 分（防污染校验通过，tool_events=0）<br>
@@ -710,7 +861,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         bodyHtml = `<div class="e2e-box">
           <h3>Step 1 · 自动抓取美区买家真实痛点（证据溯源防编造）</h3>
           <div class="e2e-grid3">
-            ${currentData.pains.map(p => `<div class="e2e-mini"><strong>${p.src}</strong><p style="margin:6px 0;color:#20392e"><em>${p.en}</em></p><p style="margin:0;color:#5c6857">${p.zh}</p></div>`).join('')}
+            ${currentData.pains.map(p => `<div class="e2e-mini"><strong>${escHtml(p.src)}</strong><p style="margin:6px 0;color:#20392e"><em>${escHtml(p.en)}</em></p><p style="margin:0;color:#5c6857">${escHtml(p.zh)}</p></div>`).join('')}
           </div>
           <div class="note" style="margin:12px 0 0">每条痛点自动绑定来源与 SHA-256 内容指纹，进入下一步前锁定事实边界，禁止 AI 夸大产品参数。</div>
         </div>`;
@@ -719,20 +870,20 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
           <h3>Step 2 · 拆解爆款结构 → 控制变量生成 3 版开头脚本</h3>
           <p class="hint" style="margin:0 0 10px">中后段演示与 CTA 完全共用，只换前 2.5 秒开头，确保发布后能归因出真实停滑变量：</p>
           <div class="e2e-grid3">
-            ${currentData.hooks.map(h => `<div class="e2e-mini ${h.status}"><strong>${h.code}</strong><p style="margin:6px 0 0">${h.vo}</p></div>`).join('')}
+            ${currentData.hooks.map(h => `<div class="e2e-mini ${escHtml(h.status)}"><strong>${escHtml(h.code)}</strong><p style="margin:6px 0 0">${escHtml(h.vo)}</p></div>`).join('')}
           </div>
         </div>`;
       } else if (step === 3) {
         const scoreInfo = liveScoreCache
-          ? `✅ 已实测调用云端盲评接口：Hook A 实得 <b>${liveScoreCache.total} 分</b>（耗时 ${liveScoreCache.latency_ms}ms · tool_events=0 · SHA-256 ${String(liveScoreCache.script_sha256 || '').slice(0, 12)}…）`
+          ? `✅ 已实测调用云端盲评接口：Hook A 实得 <b>${escHtml(liveScoreCache.total)} 分</b>（耗时 ${escHtml(liveScoreCache.latency_ms)}ms · tool_events=0 · SHA-256 ${escHtml(String(liveScoreCache.script_sha256 || '').slice(0, 12))}…）`
           : '点击下方按钮实时调用 /api/demo/score，或在预设盲评中查看 3 版得分与废稿拦截：';
         bodyHtml = `<div class="e2e-box">
           <h3>Step 3 · 开拍前 7 维防污染盲评（拦截低质废稿）</h3>
           <div class="note" style="margin:0 0 12px">${scoreInfo}</div>
           <div class="e2e-grid3">
-            ${currentData.hooks.map(h => `<div class="e2e-mini ${h.status}">
-              <strong>${h.code}</strong>
-              <div style="font-size:20px;font-weight:700;margin:6px 0;color:${h.status === 'warn' ? '#b84a27' : '#20392e'}">${h.score} <span style="font-size:11px;font-weight:400">/ 100</span></div>
+            ${currentData.hooks.map(h => `<div class="e2e-mini ${escHtml(h.status)}">
+              <strong>${escHtml(h.code)}</strong>
+              <div style="font-size:20px;font-weight:700;margin:6px 0;color:${h.status === 'warn' ? '#b84a27' : '#20392e'}">${escHtml(h.score)} <span style="font-size:11px;font-weight:400">/ 100</span></div>
               <p style="margin:0">${h.status === 'warn' ? '❌ 拦截：前 2 秒无实物近景动作证明，按历史 Bad Case 记忆预测高流失，建议弃用或补拍特写。' : '✅ 通过：前 3 秒动作与美区痛点对齐，无夸大违规词，放行进入出片队列。'}</p>
             </div>`).join('')}
           </div>
@@ -742,7 +893,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         bodyHtml = `<div class="e2e-box">
           <h3>Step 4 · 接入 Cloudflare 批量生图 → 生视频动效管线</h3>
           <p class="hint" style="margin:0 0 10px">通过筛选的 Hook A / B 自动推送至 Cloudflare 队列（Seedream 生图 → Seedance 图生视频 + 特效转场），总预估成本 <b>¥1.16 / 套</b>、耗时约 <b>3 分钟</b>：</p>
-          ${currentData.pipeline.map(row => `<div class="connection" style="padding:11px 0"><div><p style="margin:0 0 3px"><b>${row.item}</b></p><small>${row.stack}</small></div><b>已完成 · ${row.time} · ${row.cost}</b></div>`).join('')}
+          ${currentData.pipeline.map(row => `<div class="connection" style="padding:11px 0"><div><p style="margin:0 0 3px"><b>${escHtml(row.item)}</b></p><small>${escHtml(row.stack)}</small></div><b>已完成 · ${escHtml(row.time)} · ${escHtml(row.cost)}</b></div>`).join('')}
         </div>`;
       } else if (step === 5) {
         bodyHtml = `<div class="e2e-box">
@@ -750,9 +901,9 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
           <div class="feishu-card" style="margin:8px 0">
             <div class="feishu-head"><span>拾序工作台 · 新品发布审批卡</span><span style="font-size:11px">TikTok US 定时队列</span></div>
             <div class="feishu-body">
-              <strong>新品：${currentData.name}</strong>
+              <strong>新品：${escHtml(currentData.name)}</strong>
               <div class="feishu-kv">
-                • 放行版本：Hook A（盲评 ${currentData.hooks[0].score}）+ Hook B（盲评 ${currentData.hooks[1].score}）<br>
+                • 放行版本：Hook A（盲评 ${escHtml(currentData.hooks[0].score)}）+ Hook B（盲评 ${escHtml(currentData.hooks[1].score)}）<br>
                 • 已自动拦截：Hook C（缺前 2 秒实物特写）<br>
                 • 发布计划：美西时间 18:00 定时自动发布至 TikTok，并在 72h 后自动回传数据至飞书。
               </div>
@@ -765,13 +916,13 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
           <h3>Step 6 · 72h 真实留存回流 & 自动写入工作台闭环</h3>
           <p class="hint" style="margin:0 0 12px">数据已每日自动回传至飞书并同步入库「复盘与诊断」——验证 Hook A 强动作特写 3 秒留存遥遥领先：</p>
           ${currentData.hooks.map(h => `<div class="e2e-bar-row">
-            <span><b>${h.code}</b></span>
+            <span><b>${escHtml(h.code)}</b></span>
             <div class="e2e-track"><div class="e2e-fill ${h.status === 'warn' ? 'bad' : ''}" style="width:${Math.min(100, h.ret3s * 2)}%"></div></div>
-            <span><b>${h.ret3s}%</b> 3s留存</span>
+            <span><b>${escHtml(h.ret3s)}%</b> 3s留存</span>
           </div>`).join('')}
           <div class="eval-calib-box" style="margin:14px 0 0">
             <h3>✅ 新产品已沉淀进当前工作台</h3>
-            <p>本次试跑的 <strong>「${currentData.name}」</strong> 已自动写入首页「最近的作品」与「复盘与诊断」数据表（关闭此弹窗即可直接查看），下一轮选题将自动沿用 Hook A 强动作模式。</p>
+            <p>本次试跑的 <strong>「${escHtml(currentData.name)}」</strong> 已自动写入首页「最近的作品」与「复盘与诊断」数据表（关闭此弹窗即可直接查看），下一轮选题将自动沿用 Hook A 强动作模式。</p>
           </div>
         </div>`;
       }
@@ -806,7 +957,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
           renderFlow();
         });
       });
-      dlg.querySelector('#e2e-custom-go')?.addEventListener('click', () => {
+      const applyCustom = () => {
         const val = dlg.querySelector('#e2e-custom-input')?.value?.trim();
         if (!val) return toast('请先输入一个新产品名称');
         presetKey = 'custom';
@@ -815,6 +966,10 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         liveScoreCache = null;
         committedToWorkspace = false;
         renderFlow();
+      };
+      dlg.querySelector('#e2e-custom-go')?.addEventListener('click', applyCustom);
+      dlg.querySelector('#e2e-custom-input')?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); applyCustom(); }
       });
       dlg.querySelector('#e2e-prev')?.addEventListener('click', () => { if (step > 1) { step--; renderFlow(); } });
       const advance = async () => {
@@ -845,7 +1000,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
             calibration_note: `新品全流程实测：Hook A 强动作特写 3s 留存 ${currentData.hooks[0].ret3s}%，远超被盲评拦截的纯口播 Hook C（${currentData.hooks[2].ret3s}%）。`
           });
           st.activity.unshift({ type: 'work.created', created_at: new Date().toISOString() });
-          saveState();
+          saveState(true);
           committedToWorkspace = true;
           toast(`已批准发布并将「${currentData.name}」写入工作台与复盘表`);
         }
@@ -879,18 +1034,31 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
     renderFlow();
   }
 
-  window.__shixuDemo = { openEvalModal, openFeishuModal, openArchModal, openNewProductFlow };
+  function showImageLightbox(src, title = '目标国家实景底图', sourceUrl = '') {
+    if (!src) return;
+    const safeSrc = escHtml(src);
+    const safeUrl = /^https?:\/\//i.test(String(sourceUrl || '')) ? escHtml(sourceUrl) : '';
+    showDemoModal(`🖼 ${escHtml(title)}`, `
+      <div class="sx-lightbox-wrap">
+        <img class="sx-lightbox-img" src="${safeSrc}" alt="${escHtml(title)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'note',textContent:'外部实景原图暂不可直接预览（可能受源站防盗链限制），可点击下方按钮在新标签页查看原图来源。'}))">
+        <div class="sx-lightbox-foot">
+          <span class="hint">可直接右键另存或作为 Seedream / Seedance 垫图参考</span>
+          ${safeUrl ? `<a class="btn small" href="${safeUrl}" target="_blank" rel="noopener noreferrer">打开原图来源 ↗</a>` : ''}
+        </div>
+      </div>
+    `);
+  }
+
+  function resetSandbox() {
+    if (!confirm('确认重置云端沙盒数据？\n\n这会恢复初始演示作品与快照，清除本次会话中新增的本地测试数据。')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    stateCache = null;
+    location.reload();
+  }
+
+  window.__shixuDemo = { openEvalModal, openFeishuModal, openArchModal, openNewProductFlow, showImageLightbox, resetSandbox };
 
   window.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('demo-open-e2e')?.addEventListener('click', openNewProductFlow);
-    document.getElementById('demo-open-arch')?.addEventListener('click', openArchModal);
-    document.getElementById('demo-open-eval')?.addEventListener('click', openEvalModal);
-    document.getElementById('demo-open-feishu')?.addEventListener('click', openFeishuModal);
-    document.getElementById('demo-reset')?.addEventListener('click', () => {
-      localStorage.removeItem(STORAGE_KEY);
-      stateCache = null;
-      location.reload();
-    });
     document.getElementById('demo-dialog')?.addEventListener('click', e => {
       if (e.target.id === 'demo-dialog') e.target.close();
     });
