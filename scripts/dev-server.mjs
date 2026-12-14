@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import scoreHandler from '../api/demo/score.js';
+import runStageHandler from '../api/demo/run-stage.js';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const PUBLIC_DIR = join(ROOT, 'public');
@@ -23,13 +24,13 @@ const MIME = {
 const port = Number(process.env.PORT || 4173);
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${port}`);
-  if (url.pathname === '/api/demo/score') {
+  if (url.pathname === '/api/demo/score' || url.pathname === '/api/demo/run-stage') {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     req.body = raw;
     res.status = code => { res.statusCode = code; return res; };
     res.json = obj => { res.end(JSON.stringify(obj)); return res; };
-    return scoreHandler(req, res);
+    return url.pathname === '/api/demo/score' ? scoreHandler(req, res) : runStageHandler(req, res);
   }
   const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
   const file = join(PUBLIC_DIR, rel);

@@ -108,15 +108,64 @@
       return jsonResp({ ok: true, sandbox: true });
     }
 
+    async function executeStageLive(work) {
+      work.status = 'running';
+      work.updated_at = new Date().toISOString();
+      saveState();
+      try {
+        const previous_results = (state.results || []).filter(r => r.workId === work.id && !r.stale);
+        const resp = await origFetch('/api/demo/run-stage', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ work, previous_results })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || '云端执行失败');
+        work.revision = (work.revision || 0) + 1;
+        work.status = 'ready';
+        work.updated_at = new Date().toISOString();
+        state.results.unshift({
+          id: 'res-live-' + Date.now(),
+          workId: work.id,
+          module: work.module,
+          revision: work.revision,
+          status: 'ready',
+          summary: data.summary,
+          report: data.report,
+          next: data.next,
+          created_at: new Date().toISOString()
+        });
+        state.activity.unshift({ type: 'work.result', created_at: new Date().toISOString() });
+        saveState();
+        toast(`「${work.title}」本轮真实 AI 执行完成（${data.latency_ms}ms）`);
+      } catch (err) {
+        work.status = 'ready';
+        work.updated_at = new Date().toISOString();
+        state.results.unshift({
+          id: 'res-err-' + Date.now(),
+          workId: work.id,
+          module: work.module,
+          revision: work.revision || 1,
+          status: 'ready',
+          summary: '本轮云端 AI 未完成（请检查 Vercel GEMINI_API_KEY 配置）',
+          report: `## 执行提示\n\n${err.message}\n\n请在 Vercel 项目 \`Settings → Environment Variables\` 中配置 \`GEMINI_API_KEY\` 并重新部署后，点击「运行本轮」即可真实联网运行。`,
+          next: '配置 Key 后点击「运行本轮」重试。',
+          created_at: new Date().toISOString()
+        });
+        saveState();
+        toast(err.message);
+      }
+    }
+
     // 4. Work creation / run / cancel / gate / product-workflow / opening-tests
     if (path === '/api/works' && method === 'POST') {
       const w = {
-        id: 'work-demo-' + Math.random().toString(16).slice(2, 10),
-        title: body.title || '新演示任务',
+        id: 'work-live-' + Math.random().toString(16).slice(2, 10),
+        title: body.title || '新产品任务',
         brief: body.brief || '',
         module: body.module || 'needs',
-        status: 'ready',
-        revision: 1,
+        status: body.run ? 'running' : 'draft',
+        revision: 0,
         asset_ids: body.asset_ids || [],
         change_scope: body.change_scope || 'full',
         product_workflow: Boolean(body.product_workflow),
@@ -126,6 +175,7 @@
       state.works.unshift(w);
       state.activity.unshift({ type: 'work.created', created_at: new Date().toISOString() });
       saveState();
+      if (body.run) void executeStageLive(w);
       return jsonResp(w, 201);
     }
 
@@ -133,23 +183,9 @@
     if (workRun && method === 'POST') {
       const w = state.works.find(x => x.id === workRun[1]);
       if (w) {
-        w.revision = (w.revision || 1) + 1;
-        w.status = 'ready';
-        w.updated_at = new Date().toISOString();
-        state.results.unshift({
-          id: 'res-demo-' + Date.now(),
-          workId: w.id,
-          module: w.module,
-          revision: w.revision,
-          status: 'ready',
-          summary: `沙盒试跑完成（v${w.revision} · 读取对应 SKILL.md 单元）`,
-          report: `## 沙盒执行结果（v${w.revision}）\n\n- **触发模块**：${w.module}\n- **防幻觉边界**：云端沙盒模式不调用本机 Codex CLI，仅演示状态流转与版本留档。\n- **体验真 AI**：点击页面顶部「🧪 体验 7 维盲评」可调用云端 Serverless 隔离盲评服务。`,
-          next: '可点击右侧「阶段验收」或顶部「体验 7 维盲评」检验稿件质量。',
-          created_at: new Date().toISOString()
-        });
-        saveState();
+        void executeStageLive(w);
       }
-      return jsonResp({ ok: true });
+      return jsonResp({ ok: true, running: true });
     }
 
     const gateMatch = path.match(/^\/api\/works\/([^/]+)\/gate$/);
@@ -173,6 +209,11 @@
       });
     }
     if (gateMatch && method === 'POST') {
+      const w = state.works.find(x => x.id === gateMatch[1]);
+      if (w && body.decision === 'pass') {
+        w.research_approved = true;
+        saveState();
+      }
       return jsonResp({ ok: true, saved: true }, 201);
     }
 
@@ -191,19 +232,23 @@
     const pfMatch = path.match(/^\/api\/works\/([^/]+)\/product-workflow$/);
     if (pfMatch && method === 'GET') {
       const w = state.works.find(x => x.id === pfMatch[1]);
+      const resList = (state.results || []).filter(r => r.workId === w?.id);
+      const hasNeeds = resList.find(r => r.module === 'needs');
+      const hasScript = resList.find(r => r.module === 'script');
+      let stage = 'research';
+      if (w?.module === 'script') stage = hasScript ? 'experiment' : 'script';
+      else if (w?.module === 'review') stage = 'review';
+      else if (hasNeeds) stage = 'research';
       return jsonResp({
-        stage: 'experiment',
+        stage,
         status: w?.status || 'ready',
         revision: w?.revision || 1,
-        research: {
-          buyer_question: '连续短阶上下坡时，单手怎么快速锁紧不打滑？',
-          proof: '0-2秒近景单手拨开快锁卡扣 + 3秒调节长度 + 承重下压实测'
-        },
-        method_ids: ['opening', 'proof'],
-        opening: {
-          first_line: 'Stop twisting your trekking poles every 5 minutes—watch this one-thumb flip lock.',
-          alternative: 'If your knees ache on short steep stairs, your pole lock is slowing you down.'
-        }
+        research_result_id: hasNeeds?.id || null,
+        research_approved: Boolean(w?.research_approved),
+        script_id: hasScript?.id || null,
+        research: w?.product_research || null,
+        method_ids: [],
+        opening: hasScript ? { first_line: '（已基于当前脚本生成，可进入阶段验收或盲评）', alternative: '' } : null
       });
     }
 
@@ -399,8 +444,8 @@
     `);
   }
 
-  async function openEvalModal() {
-    const sampleScript =
+  async function openEvalModal(prefillScript = '') {
+    const sampleScript = String(prefillScript || '').trim() ||
 `[0-3s Hook | Close-up Flip Lock]
 VO (en-US): Stop twisting stuck trekking poles mid-hike—watch this one-thumb flip lock snap tight in one second.
 Visual: Macro shot of thumb opening aluminum flip-lock on steep trail stairs, instant length drop, weight-bearing click test.

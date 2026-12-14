@@ -109,23 +109,65 @@ export default async function handler(req, res) {
   }
 
   const scriptSha = createHash('sha256').update(script).digest('hex');
+  const geminiKey = process.env.GEMINI_API_KEY;
   const apiKey = process.env.LLM_API_KEY;
   const baseUrl = (process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1').replace(/\/$/, '');
   const model = process.env.LLM_MODEL || 'deepseek-chat';
 
   const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'anon').split(',')[0].trim();
 
-  // 2. If LLM_API_KEY is configured, run real clean-context LLM-as-a-Judge
+  const systemPrompt = [
+    '你是独立清洁上下文的跨境带货短视频盲评器（Clean-context Evaluator）。',
+    '你没有创作对话历史、没有曝光/销量实绩，也不能调用任何外部工具。',
+    '严格按七维 0-5 整数打分，只返回合法 JSON，不要输出多余文字：',
+    '{"dimensions":{"HP":{"score":0-5,"confidence":"high|medium|low","reason":"引用稿件依据"},"AU":{...},"NE":{...},"AD":{...},"BE":{...},"EX":{...},"CT":{...}},"contaminated":false,"refusal":""}',
+    '维度定义：HP(前3秒停滑钩子,20%) AU(美区受众贴合,15%) NE(痛点真实性,15%) AD(可视化商品证明,15%) BE(可信度与防夸大,10%) EX(口播节奏与可拍性,15%) CT(转化引导自然度,10%)。'
+  ].join('\n');
+
+  // 2A. Prefer Gemini clean-context evaluator (tools explicitly disabled)
+  if (geminiKey && allowIp(ip)) {
+    try {
+      const gModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+      const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: `标题：${title}\n\n脚本文本：\n${script.slice(0, 6000)}` }] }],
+          generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+        })
+      });
+      if (upstream.ok) {
+        const data = await upstream.json();
+        const content = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('') || '{}';
+        const parsed = JSON.parse(content);
+        let total = 0;
+        for (const [k, w] of Object.entries(WEIGHTS)) {
+          const s = Number(parsed.dimensions?.[k]?.score ?? 3);
+          total += (Math.max(0, Math.min(5, Math.round(s))) / 5) * w;
+        }
+        return res.status(200).json({
+          mode: 'live_llm',
+          model: gModel,
+          latency_ms: Date.now() - startedAt,
+          usage: data.usageMetadata || null,
+          rubric_version: 'product-ad-diagnostic-v0-cloud',
+          script_sha256: scriptSha,
+          tool_events_observed: 0,
+          total: Math.round(total * 100) / 100,
+          dimensions: parsed.dimensions,
+          contaminated: Boolean(parsed.contaminated),
+          refusal: String(parsed.refusal || ''),
+          weights: WEIGHTS,
+          labels: DIM_LABELS
+        });
+      }
+    } catch {}
+  }
+
+  // 2B. If LLM_API_KEY (OpenAI/DeepSeek compatible) is configured
   if (apiKey && allowIp(ip)) {
     try {
-      const systemPrompt = [
-        '你是独立清洁上下文的跨境带货短视频盲评器（Clean-context Evaluator）。',
-        '你没有创作对话历史、没有曝光/销量实绩，也不能调用任何外部工具。',
-        '严格按七维 0-5 整数打分，只返回合法 JSON，不要输出多余文字：',
-        '{"dimensions":{"HP":{"score":0-5,"confidence":"high|medium|low","reason":"引用稿件依据"},"AU":{...},"NE":{...},"AD":{...},"BE":{...},"EX":{...},"CT":{...}},"contaminated":false,"refusal":""}',
-        '维度定义：HP(前3秒停滑钩子,20%) AU(美区受众贴合,15%) NE(痛点真实性,15%) AD(可视化商品证明,15%) BE(可信度与防夸大,10%) EX(口播节奏与可拍性,15%) CT(转化引导自然度,10%)。'
-      ].join('\n');
-
       const upstream = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
