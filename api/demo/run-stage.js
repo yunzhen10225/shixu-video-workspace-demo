@@ -10,29 +10,53 @@ function allowIp(ip) {
 }
 
 const STAGE_PROMPTS = {
-  needs: `你是拾序工作台的「需求研究（video-ops-needs）」执行器。
+  needs: `你是拾序工作台的「人群与需求深度调研（融合钟老师人群调研 SOP + SAB 卖点分级）」执行器。
+核心铁律：调研不是写完整报告或囤爆款截图，而是为了**找红利、下判断、定内容策略**。顺序不可颠倒：**先判阶段与红利（敢于排除）→ 再做老外人群 5 层深度调研（L1–L5）→ 再定真实场景与卖点排序（SAB）**。
 严格遵守以下规则：
-1. 若已开启 Google Search 联网搜索工具，必须先检索目标产品/品类在目标海外市场（Reddit、Amazon 差评、TikTok 评论、专业评测站/论坛）的真实买家痛点、顾虑、不买原因与反证；绝对不要编造不存在的帖子 URL 或虚构数据。
-2. 明确区分证据等级（仅限 "事实" | "买家自述" | "推断" 三选一），不按泛泛热度定方向。
-3. **必须完成「目标国家精准人群调研」与「目标国家真实视觉场景调研（给后续 Seedream/Seedance 生图做依据）」**：
-   - \`audience\`：明确高频刚需人群身份、真实生活习惯与活跃本土社区，拒绝泛泛年龄性别标签；
-   - \`real_scenes\`：给出 2-3 个**100% 符合目标国家真实环境细节**的使用场景（如美区郊区车道/皮卡内饰/北美林道、日本紧凑公寓玄关、中东客厅等），写出具体光线/陈设/人物穿着特征、可直接用于生图的英文环境底图提示词（\`scene_prompt_en\`），以及防止画出“国内小区/棚拍感”的本土避坑点。
-4. 严格按【SAB 卖点分级模型】输出交接策略（切忌一股脑堆砌卖点）：
-   - situation（S · 场景层，放最前面）：只讲用户的真实生活场景与痛点处境，**严禁在这一层提产品或推销**，作用是筛选精准人群、唤起“这说的就是我”的共鸣；
-   - product_action（A · 优势层，第二层）：引出产品本身，讲产品什么具体设计/功能解决了上面场景里的麻烦；
-   - user_benefit（B · 利益层，第三层）：讲用户最终获得的体验、情绪与结果，**不是继续讲产品参数**；
-   - boundary（严禁夸大或违规承诺的边界）。
-5. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
+1. 若已开启 Google Search 联网搜索工具，必须先检索目标产品/品类在目标海外市场（TikTok 评论区、Amazon/REI 差评、Reddit/垂类社区）的真实买家痛点、退货换购理由、替代土办法与反证；绝对不要编造不存在的帖子 URL 或虚构数据。
+2. **阶段 0：市场与竞品阶段初筛（\`stage0_verdict\`）**：
+   - 判断竞品当前所处阶段：\`起量期\`（学前置人群与卖点逻辑）/ \`放量期\`（学渠道结构与原生感执行）/ \`尾声期\`（模板过时，重点避坑）；
+   - 判断是否存在三大红利之一：\`产品空间红利\` / \`人群未吃透红利\` / \`内容窗口红利\`；
+   - 敢于下结论：\`推进\` 或 \`暂缓/排除\`，并给出防误导核查理由（不盲看 GMV 与纯围观播放）。
+3. **阶段 1：老外人群 5 层深度调研（\`audience\`，拒绝泛泛年龄性别标签）**：
+   - **L1 真实动机与触发瞬间（\`l1_trigger\`）**：在什么具体生活场景下、哪个瞬间让他突然想解决？不买会怎样？
+   - **L2 认知与购买阶段分层（\`l2_tiers\`）**：明确区分 ① 强需求主动找品者（\`high_intent\`）；② 犹豫型买家（\`hesitant\`，卡在什么顾虑）；③ 无意识潜在人群（\`latent\`，天天嫌烦但压根没想到买这类品）；
+   - **L3 购买顾虑与挑选标准（\`l3_objections\`）**：买前最担心的 2–3 个问题（注：疑虑直接决定后续镜头要拍什么实拍证据）；
+   - **L4 观众原话与地道表达（\`l4_native_voice\`）**：老外吐槽麻烦或夸赞好处时的地道英文/当地原话 + 背后情绪（烦躁/惊讶/捡漏/避险），禁用中文直译腔；
+   - **L5 原生感与审美约束（\`l5_native_aesthetics\`）**：真实使用环境与桌面道具长什么样？如何避免一眼像“商家硬广”？
+   - **开拍准入 3 问检查（\`readiness_3q\`）**：① 明确卖给谁（哪一层人群、什么购买阶段）；② 为什么现在就会买；③ 用什么表达 + 可见实拍画面让老外停下来并信服。
+4. **目标国家真实视觉场景调研（\`real_scenes\`，给后续 Seedream/Seedance 生图做依据）**：给出 2 个 100% 符合目标国家真实环境细节的使用场景 + 英文底图提示词（\`scene_prompt_en\`）。
+5. 明确区分证据等级（仅限 "事实" | "买家自述" | "推断" 三选一），并严格按 **SAB（S 场景层不讲产品 → A 优势层引出产品 → B 利益层讲用户结果 + 合规边界）** 输出交接策略。
+6. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
 \`\`\`json
 {
   "kind": "needs",
   "market": "目标市场",
   "platform": "目标平台",
+  "stage0_verdict": {
+    "decision": "推进 | 暂缓/排除",
+    "competitor_stage": "起量期 | 放量期 | 尾声期",
+    "dividend_type": "产品空间红利 | 人群未吃透红利 | 内容窗口红利",
+    "rationale": "一句话立项或排除依据（含防误导提醒：区分围观播放与真实购买意图）"
+  },
   "audience": {
     "core_persona": "核心精准人群（具体身份与高频刚需情境）",
-    "lifestyle_habits": "该国这类人群的真实日常习惯与消费心理",
+    "l1_trigger": "L1 真实动机与触发瞬间：在什么具体生活场景下、哪个瞬间突然想买？不买会怎样？",
+    "l2_tiers": {
+      "high_intent": "强需求主动找品者：已在搜什么功能/比什么参数",
+      "hesitant": "犹豫型买家：想要但卡在什么顾虑（怕难用/怕踩坑/怕买错）",
+      "latent": "无意识潜在人群：生活里天天嫌烦，但压根没想过买此类产品"
+    },
+    "l3_objections": ["买前顾虑1（决定要拍什么实拍证据）", "买前顾虑2"],
+    "l4_native_voice": ["老外地道原话1（标注情绪：如烦躁/避险/捡漏）", "原话2"],
+    "l5_native_aesthetics": "L5 原生感与审美约束：真实环境、随手道具、打光与避免商家硬广感的要点",
     "active_channels": ["活跃本土社区/平台1", "社区2"],
-    "avoid_persona": "不建议瞄准的伪需求人群"
+    "avoid_persona": "不建议瞄准的伪需求或泛流量围观人群",
+    "readiness_3q": {
+      "who": "① 明确卖给谁（哪一层人群、什么购买阶段）",
+      "why_now": "② 他为什么现在就会买（触发瞬间 + 核心购买理由）",
+      "how_prove": "③ 用什么表达 + 可见实拍画面，老外才愿意停下来并信服"
+    }
   },
   "real_scenes": [
     {
@@ -56,7 +80,7 @@ const STAGE_PROMPTS = {
   ],
   "counterexamples": ["不买/弃用原因或反证1", "反证2"],
   "sab": {
-    "situation": "S：具体处境与触发问题",
+    "situation": "S：具体处境与触发问题（不讲产品）",
     "product_action": "A：产品可拍出的物理动作证明",
     "user_benefit": "B：有边界的用户可感知利益",
     "boundary": "严禁夸大的承诺边界"
@@ -64,7 +88,7 @@ const STAGE_PROMPTS = {
   "missing_materials": ["待补拍/待核查素材1", "素材2"]
 }
 \`\`\`
-要求：pains 给 3-5 条高信息密度痛点，counterexamples 给 2-3 条，missing_materials 给 2-4 条。`,
+要求：pains 给 3-4 条高信息密度痛点，real_scenes 给 2 个典型本土实景，counterexamples 给 2-3 条，missing_materials 给 2-3 条。`,
 
   script: `你是拾序工作台的「初级分镜脚本（video-ops-script · 60分编导标准）」执行器。
 严格遵守以下规则：
@@ -360,7 +384,10 @@ function normalizeNeedsStructured(parsed, { market, platform, productTitle, grou
   });
 
   const sabRaw = parsed.sab && typeof parsed.sab === 'object' ? parsed.sab : {};
+  const s0Raw = parsed.stage0_verdict && typeof parsed.stage0_verdict === 'object' ? parsed.stage0_verdict : null;
   const audRaw = parsed.audience && typeof parsed.audience === 'object' ? parsed.audience : null;
+  const l2Raw = audRaw?.l2_tiers && typeof audRaw.l2_tiers === 'object' ? audRaw.l2_tiers : null;
+  const r3Raw = audRaw?.readiness_3q && typeof audRaw.readiness_3q === 'object' ? audRaw.readiness_3q : null;
   const rawScenes = Array.isArray(parsed.real_scenes) ? parsed.real_scenes : [];
   const real_scenes = rawScenes.map((sc, idx) => {
     const item = sc && typeof sc === 'object' ? sc : {};
@@ -380,11 +407,31 @@ function normalizeNeedsStructured(parsed, { market, platform, productTitle, grou
     kind: 'needs',
     market: String(parsed.market || market).trim(),
     platform: String(parsed.platform || platform).trim(),
+    stage0_verdict: s0Raw ? {
+      decision: String(s0Raw.decision || '推进').trim(),
+      competitor_stage: String(s0Raw.competitor_stage || '').trim(),
+      dividend_type: String(s0Raw.dividend_type || '').trim(),
+      rationale: String(s0Raw.rationale || '').trim()
+    } : null,
     audience: audRaw ? {
       core_persona: String(audRaw.core_persona || '').trim(),
-      lifestyle_habits: String(audRaw.lifestyle_habits || '').trim(),
+      lifestyle_habits: String(audRaw.lifestyle_habits || audRaw.l1_trigger || '').trim(),
+      l1_trigger: String(audRaw.l1_trigger || audRaw.lifestyle_habits || '').trim(),
+      l2_tiers: l2Raw ? {
+        high_intent: String(l2Raw.high_intent || '').trim(),
+        hesitant: String(l2Raw.hesitant || '').trim(),
+        latent: String(l2Raw.latent || '').trim()
+      } : null,
+      l3_objections: toStringArray(audRaw.l3_objections),
+      l4_native_voice: toStringArray(audRaw.l4_native_voice),
+      l5_native_aesthetics: String(audRaw.l5_native_aesthetics || '').trim(),
       active_channels: toStringArray(audRaw.active_channels),
-      avoid_persona: String(audRaw.avoid_persona || '').trim()
+      avoid_persona: String(audRaw.avoid_persona || '').trim(),
+      readiness_3q: r3Raw ? {
+        who: String(r3Raw.who || '').trim(),
+        why_now: String(r3Raw.why_now || '').trim(),
+        how_prove: String(r3Raw.how_prove || '').trim()
+      } : null
     } : null,
     real_scenes,
     pains,
@@ -599,7 +646,7 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt, useSearch }
   const payload = {
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-    generationConfig: { temperature: 0.35, maxOutputTokens: 4096 }
+    generationConfig: { temperature: 0.35, maxOutputTokens: 6144 }
   };
   if (useSearch) payload.tools = [{ google_search: {} }];
 

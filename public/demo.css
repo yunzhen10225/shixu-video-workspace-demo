@@ -145,6 +145,46 @@
   border-radius: 4px;
 }
 
+/* Stage 0 Verdict & Shoot Readiness Box */
+.sx-stage0-bar {
+  padding: 13px 16px;
+  border-radius: 10px;
+  border: 1px solid #cce3d3;
+  background: #f2faf4;
+}
+.sx-stage0-bar.stop {
+  border-color: #ecc9be;
+  background: #fdf5f2;
+}
+.sx-stage0-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.sx-stage0-decision {
+  font-size: 12px;
+  font-weight: 700;
+  color: #164f30;
+}
+.sx-stage0-bar.stop .sx-stage0-decision { color: #8c2f1b; }
+.sx-stage0-reason {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #2c3e33;
+}
+.sx-readiness-box {
+  margin-top: 12px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px dashed #b9d2be;
+  background: #f8fbf6;
+  font-size: 13px;
+  color: #1c3a2b;
+}
+
 @media (max-width: 900px) {
   .demo-desc { display: none; }
   .arch-grid, .e2e-grid3 { grid-template-columns: 1fr; }
@@ -612,6 +652,46 @@
 .sx-metric-pill.best { background: #dff3e4; color: #155832; border: 1px solid #a9d9b7; }
 .sx-metric-pill.good { background: #eef6e7; color: #2b5f2f; border: 1px solid #c7e0b6; }
 .sx-metric-pill.warn { background: #fff2e0; color: #9c5812; border: 1px solid #f0cfa1; }
+
+/* Stage 0 Verdict & Shoot Readiness Box */
+.sx-stage0-bar {
+  padding: 13px 16px;
+  border-radius: 10px;
+  border: 1px solid #cce3d3;
+  background: #f2faf4;
+}
+.sx-stage0-bar.stop {
+  border-color: #ecc9be;
+  background: #fdf5f2;
+}
+.sx-stage0-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.sx-stage0-decision {
+  font-size: 12px;
+  font-weight: 700;
+  color: #164f30;
+}
+.sx-stage0-bar.stop .sx-stage0-decision { color: #8c2f1b; }
+.sx-stage0-reason {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #2c3e33;
+}
+.sx-readiness-box {
+  margin-top: 12px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px dashed #b9d2be;
+  background: #f8fbf6;
+  font-size: 13px;
+  color: #1c3a2b;
+}
 
 @media (max-width: 900px) {
   .sx-pain-grid, .sx-sab-grid, .sx-two-col, .sx-hook-cta, .sx-sec-grid, .sx-skel-grid { grid-template-columns: 1fr; }
