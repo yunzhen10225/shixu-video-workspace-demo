@@ -132,6 +132,9 @@
           status: 'ready',
           summary: data.summary,
           report: data.report,
+          structured: data.structured || null,
+          mode: data.mode || null,
+          latency_ms: data.latency_ms || null,
           next: data.next,
           created_at: new Date().toISOString()
         });
@@ -219,14 +222,30 @@
       return jsonResp({ ok: true, saved: true }, 201);
     }
 
+    const advRunMatch = path.match(/^\/api\/works\/([^/]+)\/advance-and-run$/);
+    if (advRunMatch && method === 'POST') {
+      const w = state.works.find(x => x.id === advRunMatch[1]);
+      if (w) {
+        const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
+        if (w.module === 'needs') w.research_approved = true;
+        if (next) w.module = next;
+        w.updated_at = new Date().toISOString();
+        saveState();
+        void executeStageLive(w);
+      }
+      return jsonResp(w || { ok: true });
+    }
+
     const advMatch = path.match(/^\/api\/works\/([^/]+)\/advance$/);
     if (advMatch && method === 'POST') {
       const w = state.works.find(x => x.id === advMatch[1]);
       if (w) {
-        const next = state.modules.find(m => m.id === w.module)?.next;
+        const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
+        if (w.module === 'needs') w.research_approved = true;
         if (next) w.module = next;
         w.updated_at = new Date().toISOString();
         saveState();
+        if (body.run) void executeStageLive(w);
       }
       return jsonResp(w || { ok: true });
     }
@@ -256,30 +275,63 @@
 
     const scriptExport = path.match(/^\/api\/works\/([^/]+)\/scripts\/([^/]+)\/export$/);
     if (scriptExport && method === 'GET') {
-      const text = [
-        '# 拾序执行脚本导出（云端沙盒脱敏版）',
-        '# 作品：TWSITTE 登山杖｜01｜先开扣再调节｜15秒（HookA 基准版）',
-        '# 语言：en-US | 时长上限：15s | WPM 上限：180 | 隔离盲评：84.5/100',
-        '',
-        '[0.0s - 2.8s | Hook · Close-up Flip Lock]',
-        'Visual: Macro close-up of thumb snapping aluminum flip-lock open on steep trail steps.',
-        'VO: Stop twisting stuck trekking poles mid-hike—watch this one-thumb flip lock snap tight in one second.',
-        'SFX: Crisp metallic click + trail crunch.',
-        '',
-        '[2.8s - 9.5s | Proof · Short Stair Grip Switch]',
-        'Visual: Continuous trail shot switching grip height twice on uneven stone stairs, full body weight press test.',
-        'VO: Going from uphill to short steep steps usually wrecks your rhythm. Flip, slide, lock—zero wobble under full body weight.',
-        '',
-        '[9.5s - 15.0s | Value & CTA]',
-        'Visual: Side-by-side stability glance + hikers moving smoothly downhill.',
-        'VO: Built with aviation aluminum so it holds firm when your knees need support. Tap the orange cart below to grab your pair.'
-      ].join('\n');
+      const [, exportWorkId, exportRunId] = scriptExport;
+      const w = state.works.find(x => x.id === decodeURIComponent(exportWorkId));
+      const resItem = (state.results || []).find(r => r.id === decodeURIComponent(exportRunId));
+      let text = '';
+      if (resItem?.structured?.kind === 'script') {
+        const sc = resItem.structured;
+        const lines = [
+          `# 拾序执行脚本导出`,
+          `# 作品：${w?.title || '未命名作品'}`,
+          `# 语言：${sc.language || 'en-US'} | 时长：${sc.duration_seconds || 15}s`,
+          ''
+        ];
+        if (sc.hook_line) lines.push(`Hook: ${sc.hook_line}`);
+        if (sc.cta_line) lines.push(`CTA: ${sc.cta_line}`);
+        if (sc.hook_line || sc.cta_line) lines.push('');
+        (sc.shots || []).forEach((s, idx) => {
+          lines.push(`[${s.time_range || `Shot ${idx + 1}`} | ${s.id || `S${idx + 1}`}]`);
+          if (s.visual) lines.push(`Visual: ${s.visual}`);
+          if (s.voiceover) lines.push(`VO: ${s.voiceover}`);
+          if (s.visible_result) lines.push(`Proof: ${s.visible_result}`);
+          if (s.sfx) lines.push(`SFX: ${s.sfx}`);
+          lines.push('');
+        });
+        if (Array.isArray(sc.constraints) && sc.constraints.length) {
+          lines.push('# 执行约束');
+          sc.constraints.forEach(c => lines.push(`- ${c}`));
+        }
+        text = lines.join('\n');
+      } else if (resItem?.report) {
+        text = `# 拾序执行脚本导出\n# 作品：${w?.title || '未命名作品'}\n\n${resItem.report}`;
+      } else {
+        text = [
+          '# 拾序执行脚本导出（云端沙盒脱敏版）',
+          '# 作品：TWSITTE 登山杖｜01｜先开扣再调节｜15秒（HookA 基准版）',
+          '# 语言：en-US | 时长上限：15s | WPM 上限：180 | 隔离盲评：84.5/100',
+          '',
+          '[0.0s - 2.8s | Hook · Close-up Flip Lock]',
+          'Visual: Macro close-up of thumb snapping aluminum flip-lock open on steep trail steps.',
+          'VO: Stop twisting stuck trekking poles mid-hike—watch this one-thumb flip lock snap tight in one second.',
+          'SFX: Crisp metallic click + trail crunch.',
+          '',
+          '[2.8s - 9.5s | Proof · Short Stair Grip Switch]',
+          'Visual: Continuous trail shot switching grip height twice on uneven stone stairs, full body weight press test.',
+          'VO: Going from uphill to short steep steps usually wrecks your rhythm. Flip, slide, lock—zero wobble under full body weight.',
+          '',
+          '[9.5s - 15.0s | Value & CTA]',
+          'Visual: Side-by-side stability glance + hikers moving smoothly downhill.',
+          'VO: Built with aviation aluminum so it holds firm when your knees need support. Tap the orange cart below to grab your pair.'
+        ].join('\n');
+      }
+      const safeName = (w?.title || 'shixu-script').replace(/[^\w\u4e00-\u9fa5-]+/g, '-').slice(0, 32);
       return new Response(text, {
         status: 200,
         headers: {
           'content-type': 'text/plain; charset=utf-8',
-          'content-disposition': 'attachment; filename="shixu-script-hookA-15s.txt"',
-          'x-script-sha256': 'demo-sha256-hookA-845'
+          'content-disposition': `attachment; filename="${safeName || 'shixu-script'}.txt"`,
+          'x-script-sha256': 'demo-sha256-script'
         }
       });
     }
@@ -446,7 +498,7 @@
     `);
   }
 
-  async function openEvalModal(prefillScript = '') {
+  async function openEvalModal(prefillScript = '', workTitle = '') {
     const sampleScript = String(prefillScript || '').trim() ||
 `[0-3s Hook | Close-up Flip Lock]
 VO (en-US): Stop twisting stuck trekking poles mid-hike—watch this one-thumb flip lock snap tight in one second.
@@ -490,7 +542,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         const res = await origFetch('/api/demo/score', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ title: 'TWSITTE 登山杖脚本', script })
+          body: JSON.stringify({ title: workTitle || 'TWSITTE 登山杖脚本', script })
         });
         const data = await res.json();
         if (!res.ok) {

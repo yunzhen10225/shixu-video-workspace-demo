@@ -12,39 +12,535 @@ function allowIp(ip) {
 const STAGE_PROMPTS = {
   needs: `你是拾序工作台的「需求研究（video-ops-needs）」执行器。
 严格遵守以下规则：
-1. 若开启了联网搜索，请检索目标产品在美区/海外平台（Reddit、Amazon、TikTok、专业评测/论坛）的真实买家痛点、差评顾虑、不买原因与反证；不要编造不存在的链接或数据，未核实处如实标注“未知/推断”。
-2. 明确区分【事实 / 买家自述 / 推断 / 未知】，不按泛泛热度定方向。
-3. 选定 1 个最值得拍的主要购买判断，并向下一阶段（脚本创作）输出清晰的 SAB 交接：
-   - S（具体处境/触发问题）
-   - A（产品在同一事件中可拍出的物理作用/操作证明）
-   - B（有边界的用户可感知利益，不夸大违规承诺）
-4. 输出结构化 Markdown：## 1. 美区真实痛点与反证检索、## 2. 候选角度取舍与 SKU 边界、## 3. 交接给脚本的 SAB 因果链、## 4. 待补拍/待核查缺件。`,
+1. 若已开启 Google Search 联网搜索工具，必须先检索目标产品/品类在目标海外市场（Reddit、Amazon 差评、TikTok 评论、专业评测站/论坛）的真实买家痛点、顾虑、不买原因与反证；绝对不要编造不存在的帖子 URL 或虚构数据。
+2. 明确区分证据等级（仅限 "事实" | "买家自述" | "推断" 三选一），不按泛泛热度定方向。
+3. 选定 1 个最值得拍的主要购买判断，并向下一阶段（脚本创作）输出清晰的 SAB 交接与合规边界：
+   - situation（S：具体处境与触发问题）
+   - product_action（A：产品在同一事件中可拍出的物理动作证明）
+   - user_benefit（B：有边界的用户可感知利益）
+   - boundary（严禁夸大或违规承诺的边界）
+4. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
+\`\`\`json
+{
+  "kind": "needs",
+  "market": "目标市场",
+  "platform": "目标平台",
+  "pains": [
+    {
+      "tag": "痛点标签（4-8字）",
+      "evidence_level": "事实 | 买家自述 | 推断",
+      "source_platform": "Reddit / Amazon / TikTok / 评测站",
+      "quote_original": "英文或目标市场当地原文短引文（25词以内，若为推断则写推断依据）",
+      "summary_zh": "一句话中文直白总结",
+      "source_url": "若联网搜到真实页面请填真实URL，否则留空字符串",
+      "search_query": "用于在对应平台检索该痛点的3-6个目标语言精准关键词"
+    }
+  ],
+  "counterexamples": ["不买/弃用原因或反证1", "反证2"],
+  "sab": {
+    "situation": "S：具体处境与触发问题",
+    "product_action": "A：产品可拍出的物理动作证明",
+    "user_benefit": "B：有边界的用户可感知利益",
+    "boundary": "严禁夸大的承诺边界"
+  },
+  "missing_materials": ["待补拍/待核查素材1", "素材2"]
+}
+\`\`\`
+要求：pains 给 3-5 条高信息密度痛点，counterexamples 给 2-3 条，missing_materials 给 2-4 条。`,
 
   script: `你是拾序工作台的「脚本创作（video-ops-script）」执行器。
 严格遵守以下规则：
-1. 以 SAB（处境/问题 → 产品作用 → 用户利益）组织因果，但绝不要把三环生硬念成口号。
-2. 对白语言默认 en-US 自然地道美式口语，语速 <= 180 词/分，严格控制总时长在任务要求上限内（通常 15–30 秒）。
-3. 必须包含前 2.5 秒强可视化动作开头（避免纯口播铺垫），每个动作镜头给出观众能亲眼看到的物理结果。
-4. 严格按以下五章输出最终执行稿（不使用多余星号堆砌）：
-   - ## 1. 人物与状态
-   - ## 2. 场景空间
-   - ## 3. 参考素材与道具边界
-   - ## 4. 逐镜执行（含起止秒数、画面动作、自然英文口播 VO、可见结果）
-   - ## 5. 声音、节奏与执行约束（并在文末附一段精简 JSON 格式的 script_contract，含 buyer_task / hook / cta / sab）。`,
+1. 以 SAB（处境/问题 → 产品动作证明 → 用户利益）组织因果，绝不要把三环生硬念成口号。
+2. 对白语言默认按任务要求（如 en-US 自然地道美式口语），语速 <= 180 词/分，严格控制总时长在任务要求上限内。
+3. 第 1 镜（前 2.5 秒）必须包含强可视化动作开头（避免纯口播铺垫），每个动作镜头都必须给出观众能亲眼看到的物理结果（visible_result）。
+4. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
+\`\`\`json
+{
+  "kind": "script",
+  "hook_line": "前3秒核心目标语言口播钩子",
+  "cta_line": "结尾行动引导（目标语言）",
+  "duration_seconds": 15,
+  "language": "en-US",
+  "sab": {
+    "situation": "S：具体处境与触发问题",
+    "product_action": "A：产品可拍出的物理动作证明",
+    "user_benefit": "B：有边界的用户可感知利益"
+  },
+  "shots": [
+    {
+      "id": "S1",
+      "time_range": "0.0s - 2.8s",
+      "visual": "画面与物理动作（中文清晰描述）",
+      "voiceover": "自然地道目标语言口播",
+      "visible_result": "观众亲眼看到的证明结果",
+      "sfx": "音效/节奏提示"
+    }
+  ],
+  "constraints": ["执行约束1（如语速/道具/禁用夸大词）", "执行约束2"]
+}
+\`\`\`
+要求：shots 输出 4-6 个连贯分镜，起止秒数严密衔接且总时长不超过任务上限。`,
 
-  breakdown: `你是拾序工作台的「海外视频拆解」执行器。拆解目标海外视频或品类的 0–3 秒停滑钩子、英文表达机制、镜头切点节奏、可迁移结构与不可迁移/尚未验证的边界，使用结构化 Markdown 输出。`,
+  breakdown: `你是拾序工作台的「海外视频拆解」执行器。
+若已开启 Google Search 联网搜索工具，请检索该品类在目标平台的典型爆款表现与用户评论特征。
+拆解目标海外视频或品类的 0-3 秒停滑钩子、本土表达机制、镜头切点节奏、可迁移结构与不可迁移/尚未验证的边界。
+请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
+\`\`\`json
+{
+  "kind": "breakdown",
+  "sections": [
+    { "title": "0-3秒停滑钩子机制", "bullets": ["要点1", "要点2"] },
+    { "title": "本土表达与节奏切点", "bullets": ["要点1", "要点2"] },
+    { "title": "可迁移结构与验证边界", "bullets": ["要点1", "要点2"] }
+  ]
+}
+\`\`\``,
 
-  production: `你是拾序工作台的「制作准备（文字）」执行器。基于当前脚本输出可直接用于 Seedream（首帧图）/ Seedance（图生视频）与实拍的分镜提示词清单、连续性约束与人工核查清单。`,
+  production: `你是拾序工作台的「制作准备（文字）」执行器。
+基于当前脚本输出可直接用于 Seedream（首帧图）/ Seedance（图生视频）与实拍的分镜提示词清单、连续性约束与人工核查清单。
+请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
+\`\`\`json
+{
+  "kind": "production",
+  "sections": [
+    { "title": "首帧图 / 图生视频提示词清单", "bullets": ["S1 提示词...", "S2 提示词..."] },
+    { "title": "实拍道具与连续性约束", "bullets": ["约束1", "约束2"] },
+    { "title": "人工核查清单", "bullets": ["核查项1", "核查项2"] }
+  ]
+}
+\`\`\``,
 
-  review: `你是拾序工作台的「内容复盘与诊断」执行器。严格遵循“缺失值保持未知、不得用平均观看时长推算 3 秒留存”的铁律，结合导入快照对比不同开头与节奏表现，定位 Bad Case 并给出下一轮最小控制变量复测方案。`
+  review: `你是拾序工作台的「内容复盘与诊断」执行器。
+严格遵循“缺失值保持未知、不得用平均观看时长推算 3 秒留存”的铁律，结合已有结果定位 Bad Case 并给出下一轮最小控制变量复测方案。
+请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
+\`\`\`json
+{
+  "kind": "review",
+  "sections": [
+    { "title": "数据核查与缺失值声明", "bullets": ["要点1", "要点2"] },
+    { "title": "Bad Case 根因诊断", "bullets": ["要点1", "要点2"] },
+    { "title": "下一轮最小变量复测方案", "bullets": ["要点1", "要点2"] }
+  ]
+}
+\`\`\``
 };
+
+function isValidHttpUrl(url) {
+  if (typeof url !== 'string' || !/^https?:\/\/\S+/i.test(url.trim())) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isSearchUrl(url) {
+  if (!isValidHttpUrl(url)) return false;
+  try {
+    const u = new URL(url.trim());
+    const host = u.hostname.toLowerCase();
+    const path = u.pathname.toLowerCase();
+    if (host.includes('google.') && path.startsWith('/search')) return true;
+    if (host.includes('reddit.com') && path.startsWith('/search')) return true;
+    if (host.includes('amazon.') && (path === '/s' || path.startsWith('/s/'))) return true;
+    if (host.includes('tiktok.com') && path.startsWith('/search')) return true;
+    if (host.includes('youtube.com') && path.startsWith('/results')) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function safeJsonParse(str) {
+  if (typeof str !== 'string') return null;
+  const trimmed = str.trim();
+  if (!trimmed) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    try {
+      const cleaned = trimmed.replace(/,\s*([}\]])/g, '$1');
+      return JSON.parse(cleaned);
+    } catch {
+      return null;
+    }
+  }
+}
+
+function extractJsonFromText(rawText) {
+  if (typeof rawText !== 'string' || !rawText.trim()) return null;
+
+  // 1. Try fenced ```json ... ``` or ``` ... ``` blocks
+  const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
+  const candidates = [];
+  let match;
+  while ((match = fenceRegex.exec(rawText)) !== null) {
+    if (match[1] && match[1].trim()) candidates.push(match[1].trim());
+  }
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const parsed = safeJsonParse(candidates[i]);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  }
+
+  // 2. Try direct parse
+  const direct = safeJsonParse(rawText);
+  if (direct && typeof direct === 'object' && !Array.isArray(direct)) return direct;
+
+  // 3. Try outermost { ... }
+  const firstBrace = rawText.indexOf('{');
+  const lastBrace = rawText.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    const sliced = rawText.slice(firstBrace, lastBrace + 1);
+    const parsed = safeJsonParse(sliced);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  }
+
+  return null;
+}
+
+function toStringArray(val) {
+  if (!Array.isArray(val)) return [];
+  return val
+    .map(item => (typeof item === 'string' ? item.trim() : item ? String(item).trim() : ''))
+    .filter(Boolean);
+}
+
+function buildFallbackSearchUrl({ sourcePlatform, productTitle, quote, tag, searchQuery }) {
+  const plat = String(sourcePlatform || '').toLowerCase();
+  const baseQuery = String(searchQuery || '').trim()
+    || [productTitle, quote || tag].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 90)
+    || 'product review';
+
+  if (plat.includes('reddit')) {
+    return `https://www.reddit.com/search/?q=${encodeURIComponent(baseQuery)}`;
+  }
+  if (plat.includes('amazon')) {
+    return `https://www.google.com/search?q=${encodeURIComponent(`site:amazon.com ${baseQuery}`)}`;
+  }
+  if (plat.includes('tiktok')) {
+    return `https://www.google.com/search?q=${encodeURIComponent(`site:tiktok.com ${baseQuery}`)}`;
+  }
+  if (plat.includes('youtube')) {
+    return `https://www.youtube.com/results?search_query=${encodeURIComponent(baseQuery)}`;
+  }
+  return `https://www.google.com/search?q=${encodeURIComponent(baseQuery)}`;
+}
+
+function normalizeEvidenceLevel(level) {
+  const s = String(level || '').trim();
+  if (s.includes('事实')) return '事实';
+  if (s.includes('买家') || s.includes('自述')) return '买家自述';
+  return '推断';
+}
+
+function matchGroundedSource(pain, groundedSources, usedIndices) {
+  if (!groundedSources.length) return null;
+
+  const rawUrl = String(pain.source_url || '').trim();
+  if (isValidHttpUrl(rawUrl) && !isSearchUrl(rawUrl)) {
+    const exactIdx = groundedSources.findIndex(s => s.url === rawUrl);
+    if (exactIdx !== -1) {
+      usedIndices.add(exactIdx);
+      return groundedSources[exactIdx];
+    }
+    try {
+      const targetHost = new URL(rawUrl).hostname.replace(/^www\./, '').toLowerCase();
+      const hostIdx = groundedSources.findIndex(s => {
+        try {
+          const h = new URL(s.url).hostname.replace(/^www\./, '').toLowerCase();
+          return h === targetHost || (s.title || '').toLowerCase().includes(targetHost);
+        } catch {
+          return false;
+        }
+      });
+      if (hostIdx !== -1) {
+        usedIndices.add(hostIdx);
+        return groundedSources[hostIdx];
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+
+  const plat = String(pain.source_platform || '').toLowerCase();
+  const platTokens = ['reddit', 'amazon', 'tiktok', 'youtube', 'trustpilot', 'wirecutter', 'rtings', 'quora']
+    .filter(tok => plat.includes(tok));
+
+  if (platTokens.length) {
+    const platIdx = groundedSources.findIndex((s, idx) => {
+      if (usedIndices.has(idx)) return false;
+      const hay = `${s.title} ${s.url}`.toLowerCase();
+      return platTokens.some(tok => hay.includes(tok));
+    });
+    if (platIdx !== -1) {
+      usedIndices.add(platIdx);
+      return groundedSources[platIdx];
+    }
+  }
+
+  const nextUnusedIdx = groundedSources.findIndex((_, idx) => !usedIndices.has(idx));
+  if (nextUnusedIdx !== -1) {
+    usedIndices.add(nextUnusedIdx);
+    return groundedSources[nextUnusedIdx];
+  }
+
+  return null;
+}
+
+function normalizeNeedsStructured(parsed, { market, platform, productTitle, groundedSources }) {
+  const usedIndices = new Set();
+  const rawPains = Array.isArray(parsed.pains) ? parsed.pains : [];
+  const pains = rawPains.map((p, idx) => {
+    const item = p && typeof p === 'object' ? p : {};
+    const tag = String(item.tag || `痛点 ${idx + 1}`).trim();
+    const evidence_level = normalizeEvidenceLevel(item.evidence_level);
+    const source_platform = String(item.source_platform || platform || '海外社媒').trim();
+    const quote_original = String(item.quote_original || '').trim();
+    const summary_zh = String(item.summary_zh || '').trim();
+
+    const matched = matchGroundedSource(item, groundedSources, usedIndices);
+    let source_url = '';
+    let source_is_search = false;
+
+    if (matched) {
+      source_url = matched.url;
+      source_is_search = false;
+    } else if (isSearchUrl(item.source_url)) {
+      source_url = String(item.source_url).trim();
+      source_is_search = true;
+    } else {
+      source_url = buildFallbackSearchUrl({
+        sourcePlatform: source_platform,
+        productTitle,
+        quote: quote_original,
+        tag,
+        searchQuery: item.search_query
+      });
+      source_is_search = true;
+    }
+
+    return {
+      tag,
+      evidence_level,
+      source_platform,
+      quote_original,
+      summary_zh,
+      source_url,
+      source_is_search
+    };
+  });
+
+  const sabRaw = parsed.sab && typeof parsed.sab === 'object' ? parsed.sab : {};
+  return {
+    kind: 'needs',
+    market: String(parsed.market || market).trim(),
+    platform: String(parsed.platform || platform).trim(),
+    pains,
+    counterexamples: toStringArray(parsed.counterexamples),
+    sab: {
+      situation: String(sabRaw.situation || '').trim(),
+      product_action: String(sabRaw.product_action || '').trim(),
+      user_benefit: String(sabRaw.user_benefit || '').trim(),
+      boundary: String(sabRaw.boundary || '').trim()
+    },
+    missing_materials: toStringArray(parsed.missing_materials),
+    grounded_sources: groundedSources
+  };
+}
+
+function normalizeScriptStructured(parsed, { durationSeconds, lang }) {
+  const sabRaw = parsed.sab && typeof parsed.sab === 'object' ? parsed.sab : {};
+  const rawShots = Array.isArray(parsed.shots) ? parsed.shots : [];
+  const shots = rawShots.map((s, idx) => {
+    const item = s && typeof s === 'object' ? s : {};
+    return {
+      id: String(item.id || `S${idx + 1}`).trim(),
+      time_range: String(item.time_range || '').trim(),
+      visual: String(item.visual || '').trim(),
+      voiceover: String(item.voiceover || '').trim(),
+      visible_result: String(item.visible_result || '').trim(),
+      sfx: String(item.sfx || '').trim()
+    };
+  });
+
+  return {
+    kind: 'script',
+    hook_line: String(parsed.hook_line || shots[0]?.voiceover || '').trim(),
+    cta_line: String(parsed.cta_line || shots[shots.length - 1]?.voiceover || '').trim(),
+    duration_seconds: Number(parsed.duration_seconds) || durationSeconds,
+    language: String(parsed.language || lang).trim(),
+    sab: {
+      situation: String(sabRaw.situation || '').trim(),
+      product_action: String(sabRaw.product_action || '').trim(),
+      user_benefit: String(sabRaw.user_benefit || '').trim()
+    },
+    shots,
+    constraints: toStringArray(parsed.constraints)
+  };
+}
+
+function parseMarkdownToSections(rawText) {
+  const lines = String(rawText || '').split(/\r?\n/);
+  const sections = [];
+  let current = { title: '核心结论', bullets: [] };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const heading = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (heading) {
+      if (current.bullets.length) sections.push(current);
+      current = { title: heading[1].replace(/\*\*/g, '').trim(), bullets: [] };
+    } else {
+      const bullet = trimmed.replace(/^[-*•\d.]+\s+/, '').trim();
+      if (bullet) current.bullets.push(bullet);
+    }
+  }
+  if (current.bullets.length) sections.push(current);
+  return sections;
+}
+
+function normalizeGenericStructured(moduleId, parsed, rawText, groundedSources) {
+  let sections = [];
+  if (parsed && Array.isArray(parsed.sections)) {
+    sections = parsed.sections
+      .map(sec => {
+        if (!sec || typeof sec !== 'object') return null;
+        const title = String(sec.title || '').trim();
+        const bullets = toStringArray(sec.bullets);
+        if (!title && !bullets.length) return null;
+        return { title: title || '要点', bullets };
+      })
+      .filter(Boolean);
+  }
+  if (!sections.length) {
+    sections = parseMarkdownToSections(rawText);
+  }
+  const out = {
+    kind: moduleId,
+    sections
+  };
+  if (groundedSources.length) {
+    out.grounded_sources = groundedSources;
+  }
+  return out;
+}
+
+function renderMarkdownReport(structured, rawText, groundedSources) {
+  if (!structured) {
+    let fallback = rawText || '模型未返回正文，请重试。';
+    if (groundedSources.length) {
+      fallback += '\n\n---\n### 🌐 实时联网检索参考来源\n' + groundedSources.map(s => `- [${s.title}](${s.url})`).join('\n');
+    }
+    return fallback;
+  }
+
+  if (structured.kind === 'needs') {
+    const lines = [
+      `## 1. 海外真实痛点与溯源证据（${structured.market} · ${structured.platform}）`,
+      ...structured.pains.map((p, i) =>
+        `${i + 1}. **${p.tag}**（${p.evidence_level} · ${p.source_platform}）\n` +
+        (p.quote_original ? `   - 原文引文：${p.quote_original}\n` : '') +
+        `   - 中文总结：${p.summary_zh}\n` +
+        `   - 溯源链接：${p.source_url}${p.source_is_search ? '（平台检索直达）' : ''}`
+      ),
+      '',
+      '## 2. 交接给脚本的 SAB 因果链',
+      `- **S（处境与问题）**：${structured.sab.situation}`,
+      `- **A（产品物理动作证明）**：${structured.sab.product_action}`,
+      `- **B（有边界用户利益）**：${structured.sab.user_benefit}`,
+      `- **合规与承诺边界**：${structured.sab.boundary}`,
+      '',
+      '## 3. 不买原因与反证',
+      ...(structured.counterexamples.length ? structured.counterexamples.map(c => `- ${c}`) : ['- 暂无']),
+      '',
+      '## 4. 待补拍 / 待核查素材',
+      ...(structured.missing_materials.length ? structured.missing_materials.map(m => `- ${m}`) : ['- 暂无'])
+    ];
+    if (structured.grounded_sources?.length) {
+      lines.push('', '---', '### 🌐 实时联网检索参考来源', ...structured.grounded_sources.map(s => `- [${s.title}](${s.url})`));
+    }
+    return lines.join('\n');
+  }
+
+  if (structured.kind === 'script') {
+    const lines = [
+      `## 1. 核心钩子与收口（${structured.language} · ${structured.duration_seconds}s）`,
+      `- **Hook（前3秒）**：${structured.hook_line}`,
+      `- **CTA（结尾引导）**：${structured.cta_line}`,
+      '',
+      '## 2. SAB 因果主线',
+      `- **S**：${structured.sab.situation}`,
+      `- **A**：${structured.sab.product_action}`,
+      `- **B**：${structured.sab.user_benefit}`,
+      '',
+      '## 3. 逐镜执行表',
+      ...structured.shots.map(s =>
+        `- **${s.id} [${s.time_range}]**\n` +
+        `  - 画面动作：${s.visual}\n` +
+        `  - 口播 VO：${s.voiceover}\n` +
+        `  - 可见证明：${s.visible_result}\n` +
+        (s.sfx ? `  - 音效节奏：${s.sfx}` : '')
+      ),
+      '',
+      '## 4. 执行约束',
+      ...(structured.constraints.length ? structured.constraints.map(c => `- ${c}`) : ['- 暂无'])
+    ];
+    return lines.join('\n');
+  }
+
+  const lines = [];
+  for (const sec of structured.sections || []) {
+    lines.push(`## ${sec.title}`);
+    for (const b of sec.bullets || []) lines.push(`- ${b}`);
+    lines.push('');
+  }
+  if (groundedSources.length) {
+    lines.push('---', '### 🌐 实时联网检索参考来源', ...groundedSources.map(s => `- [${s.title}](${s.url})`));
+  }
+  return lines.join('\n').trim() || rawText;
+}
+
+function extractGroundedSources(cand) {
+  const seen = new Set();
+  const sources = [];
+  const addSource = (title, url) => {
+    const cleanUrl = String(url || '').trim();
+    if (!isValidHttpUrl(cleanUrl) || seen.has(cleanUrl)) return;
+    seen.add(cleanUrl);
+    let cleanTitle = String(title || '').trim();
+    if (!cleanTitle) {
+      try {
+        cleanTitle = new URL(cleanUrl).hostname.replace(/^www\./, '');
+      } catch {
+        cleanTitle = cleanUrl;
+      }
+    }
+    sources.push({ title: cleanTitle, url: cleanUrl });
+  };
+
+  const chunks = cand?.groundingMetadata?.groundingChunks || [];
+  for (const c of chunks) {
+    if (c?.web) addSource(c.web.title, c.web.uri || c.web.url);
+    if (c?.retrievedContext) addSource(c.retrievedContext.title, c.retrievedContext.uri || c.retrievedContext.url);
+  }
+
+  const citations = cand?.citationMetadata?.citationSources || [];
+  for (const s of citations) {
+    addSource(s?.title, s?.uri || s?.url);
+  }
+
+  return sources.slice(0, 10);
+}
 
 async function callGemini({ apiKey, model, systemPrompt, userPrompt, useSearch }) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  // Note: Do NOT set responseMimeType: 'application/json' when google_search is enabled,
+  // as Gemini API rejects combining Google Search Grounding with JSON responseMimeType.
   const payload = {
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-    generationConfig: { temperature: 0.4, maxOutputTokens: 2800 }
+    generationConfig: { temperature: 0.35, maxOutputTokens: 4096 }
   };
   if (useSearch) payload.tools = [{ google_search: {} }];
 
@@ -58,13 +554,16 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt, useSearch }
     throw new Error(data.error?.message || `Gemini API 错误 (${resp.status})`);
   }
   const cand = data.candidates?.[0];
-  const text = (cand?.content?.parts || []).map(p => p.text || '').join('').trim();
-  const chunks = cand?.groundingMetadata?.groundingChunks || [];
-  const sources = chunks
-    .map(c => c.web ? { title: c.web.title || c.web.uri, url: c.web.uri } : null)
-    .filter(Boolean)
-    .slice(0, 6);
-  return { text, sources };
+  const text = (cand?.content?.parts || [])
+    .filter(p => !p.thought && typeof p.text === 'string')
+    .map(p => p.text)
+    .join('')
+    .trim();
+  const sources = extractGroundedSources(cand);
+  const webSearchQueries = Array.isArray(cand?.groundingMetadata?.webSearchQueries)
+    ? cand.groundingMetadata.webSearchQueries
+    : [];
+  return { text, sources, webSearchQueries };
 }
 
 async function callOpenAICompat({ apiKey, baseUrl, model, systemPrompt, userPrompt }) {
@@ -76,7 +575,7 @@ async function callOpenAICompat({ apiKey, baseUrl, model, systemPrompt, userProm
     },
     body: JSON.stringify({
       model,
-      temperature: 0.4,
+      temperature: 0.35,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt }
@@ -85,7 +584,7 @@ async function callOpenAICompat({ apiKey, baseUrl, model, systemPrompt, userProm
   });
   const data = await resp.json();
   if (!resp.ok) throw new Error(data.error?.message || `LLM API 错误 (${resp.status})`);
-  return { text: data.choices?.[0]?.message?.content?.trim() || '', sources: [] };
+  return { text: data.choices?.[0]?.message?.content?.trim() || '', sources: [], webSearchQueries: [] };
 }
 
 export default async function handler(req, res) {
@@ -110,16 +609,20 @@ export default async function handler(req, res) {
   const reqs = work.creative_requirements || {};
   const market = work.market || '美国 (US)';
   const platform = work.platform || 'TikTok';
+  const durationSeconds = Number(reqs.max_duration_seconds) || 15;
   const lang = reqs.language || (market.includes('CN') ? 'zh-CN' : market.includes('JP') ? 'ja-JP' : market.includes('KR') ? 'ko-KR' : 'en-US');
+  const useSearch = ['needs', 'breakdown'].includes(moduleId);
+
   const userPrompt = [
     `当前任务名称：${work.title || '未命名新品'}`,
     `目标国家/市场：${market}`,
     `目标发布平台：${platform}`,
     `当前阶段：${moduleId}`,
     `目标与补充说明：${work.brief || `面向${market}的${platform}平台，先做真实买家痛点挖掘与本土化卖点提炼。`}`,
-    `硬约束：最长时长 ${reqs.max_duration_seconds || 15} 秒 | 口播/文案目标语言 ${lang}（需符合${market}本土表达与${platform}平台生态） | 语速上限 ${reqs.max_wpm || 180} 词/分`,
+    `硬约束：最长时长 ${durationSeconds} 秒 | 口播/文案目标语言 ${lang}（需符合${market}本土表达与${platform}平台生态） | 语速上限 ${reqs.max_wpm || 180} 词/分`,
+    useSearch ? '联网要求：请务必调用 Google Search 检索目标产品在 Reddit / Amazon / TikTok / 海外评测站的真实买家差评、痛点讨论与反证，再按约定 JSON 格式输出。' : '',
     prevText
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 
   const geminiKey = process.env.GEMINI_API_KEY;
   const llmKey = process.env.LLM_API_KEY;
@@ -133,15 +636,16 @@ export default async function handler(req, res) {
   try {
     let out;
     let usedModel = '';
-    const useSearch = ['needs', 'breakdown'].includes(moduleId);
+    let searchFallbackReason = '';
 
     if (geminiKey) {
       usedModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       try {
         out = await callGemini({ apiKey: geminiKey, model: usedModel, systemPrompt, userPrompt, useSearch });
       } catch (e) {
-        // Fallback without search tool if grounding fails on specific key/region
+        // Fallback without search tool if grounding fails on specific model/key/region
         if (useSearch) {
+          searchFallbackReason = e.message || 'google_search_failed';
           out = await callGemini({ apiKey: geminiKey, model: usedModel, systemPrompt, userPrompt, useSearch: false });
         } else {
           throw e;
@@ -153,14 +657,31 @@ export default async function handler(req, res) {
       out = await callOpenAICompat({ apiKey: llmKey, baseUrl, model: usedModel, systemPrompt, userPrompt });
     }
 
-    let report = out.text || '模型未返回正文，请重试。';
-    if (out.sources?.length) {
-      report += '\n\n---\n### 🌐 实时联网检索参考来源\n' + out.sources.map(s => `- ${s.title} (${s.url})`).join('\n');
+    const groundedSources = Array.isArray(out.sources) ? out.sources : [];
+    const parsedJson = extractJsonFromText(out.text);
+
+    let structured = null;
+    if (moduleId === 'needs' && parsedJson) {
+      structured = normalizeNeedsStructured(parsedJson, {
+        market,
+        platform,
+        productTitle: work.title || '',
+        groundedSources
+      });
+    } else if (moduleId === 'script' && parsedJson) {
+      structured = normalizeScriptStructured(parsedJson, {
+        durationSeconds,
+        lang
+      });
+    } else if (!['needs', 'script'].includes(moduleId)) {
+      structured = normalizeGenericStructured(moduleId, parsedJson, out.text, groundedSources);
     }
 
+    const report = renderMarkdownReport(structured, out.text, groundedSources);
+
     const nextMap = {
-      needs: '请审阅上述需求研究与 SAB 交接结论，点击右侧「阶段验收」通过后推进至「脚本创作」。',
-      script: '英文执行稿已生成，可直接点击下方「🧪 送入 7 维盲评」检验质量，或点击右侧「阶段验收」推进。',
+      needs: '请审阅上述需求研究与 SAB 交接结论，直接一键推进生成英文分镜脚本。',
+      script: '分镜执行稿已生成，可直接送入 7 维防污染盲评或复制纯文本口播稿。',
       breakdown: '爆款拆解完成，可结合拆解结构进入「需求研究」或「脚本创作」。',
       production: '文字制作准备完成，可交由 Cloudflare Seedream/Seedance 管线或实拍执行。',
       review: '复盘诊断完成，建议按上述最小变量开启下一轮开头 A/B 复测。'
@@ -169,9 +690,12 @@ export default async function handler(req, res) {
     return res.status(200).json({
       mode: 'live_ai',
       model: usedModel,
-      grounded_count: out.sources?.length || 0,
+      grounded_count: groundedSources.length,
+      search_queries: out.webSearchQueries || [],
+      ...(searchFallbackReason ? { grounding_warning: searchFallbackReason } : {}),
       latency_ms: Date.now() - startedAt,
-      summary: `${work.title || '新品'} · ${moduleId} 真实 AI 执行完成（${usedModel}${out.sources?.length ? ` · 联网引用 ${out.sources.length} 源` : ''}）`,
+      summary: `${work.title || '新品'} · ${moduleId} 真实 AI 执行完成（${usedModel}${groundedSources.length ? ` · 联网引用 ${groundedSources.length} 源` : ''}）`,
+      structured,
       report,
       next: nextMap[moduleId] || '请核查本轮产出并决定下一步流转。'
     });
