@@ -5,7 +5,7 @@ import { productFlowPanel, initProductFlow } from '/product-workflow.js';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={home:'M3 10 12 3l9 7v10H3Z M9 20v-7h6v7',library:'M4 5h16v15H4Z M7 2h10 M8 15l3-3 3 3 2-2 2 3',tasks:'M5 4h14v17H5Z M9 2h6v4H9Z M8 10h8 M8 14h5',chart:'M4 3v17h17 M8 15l4-5 4 2 5-7',settings:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',plus:'M12 5v14 M5 12h14',search:'M20 20l-5-5 M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0',arrow:'M5 12h14 M14 7l5 5-5 5',file:'M6 3h8l4 4v14H6Z M14 3v5h4 M9 12h6 M9 16h6',play:'m9 5 11 7-11 7Z',check:'m5 12 4 4L19 6',bell:'M5 17h14l-2-3V9a5 5 0 0 0-10 0v5Z M10 21h4',leaf:'M20 3C7 2 2 8 6 15c6 7 15 1 14-12Z M5 20 16 8',link:'m10 13 4-4 M7 15l-1 1a3 3 0 0 1-4-4l5-5a3 3 0 0 1 4 0 M13 9l1-1a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0'};
 const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[n]||paths.file}"/></svg>`;
-let state=null, route='home', selected=null, search='', category='', methodFilter='', polling=false;
+let state=null, route='home', selected=null, search='', category='', methodFilter='', taskGroup='all', taskSub='all', taskSort='recent', polling=false;
 const statusText={draft:'待开始',queued:'已排队',running:'执行中',waiting_user:'等你回答',ready:'结果待核查',cancelled:'已暂停'};
 async function downloadScript(button) {
   button.disabled = true;
@@ -185,7 +185,57 @@ function renderResultCard(r,w,{isLatest=false}={}){
 }
 function shell(content){const waiting=state.cards.filter(c=>c.state==='open').length;const nav=[['home','home','工作台'],['library','library','素材库'],['tasks','tasks','作品任务'],['diagnosis','chart','复盘与诊断'],['settings','settings','接入与规则']];return `<div class="layout"><aside class="sidebar"><div class="brand"><div class="brand-mark">拾</div><div><strong>拾序</strong><small>VIDEO WORKSPACE</small></div></div><nav class="nav">${nav.map(([r,ic,title])=>`<button data-route="${r}" class="${route===r?'active':''}">${icon(ic)}${title}${r==='tasks'&&waiting?`<span class="count">${waiting}</span>`:''}</button>`).join('')}</nav><div class="sidebar-foot"><span class="online-dot"></span>云端沙盒模式<br>登山杖 · TikTok 美国<br><span>0.4-demo · 免登录可交互</span></div></aside><main class="main"><header class="topbar"><div class="breadcrumb">工作空间 &nbsp;/&nbsp; <b>${nav.find(n=>n[0]===route)?.[2]||'作品详情'}</b></div><div class="top-right"><span class="date">${new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}</span><button class="btn small" data-new-product>${icon('plus')}新建产品</button><div class="avatar">我</div></div></header><div class="page">${content}</div></main></div>`;}
 function heading(title,desc,action=''){return `<div class="heading"><div><h1>${title}</h1><p>${desc}</p></div>${action}</div>`;}
-function workRow(w){return `<div class="work-row" tabindex="0" role="button" data-work="${w.id}"><div class="work-icon">${icon(w.module==='review'?'chart':'file')}</div><div class="work-info"><strong>${esc(w.title)}</strong><small>${esc(moduleName(w.module))} · v${w.revision} · ${when(w.updated_at)}</small></div>${badge(w.status)}${icon('arrow')}</div>`;}
+function matchWorkSnapshot(w){
+ const snaps=state?.snapshots||[];
+ return snaps.find(s=>{
+  if(s.work_id&&s.work_id===w.id)return true;
+  if(w.brief&&s.id&&w.brief.includes(s.id))return true;
+  const parts=String(s.video_id||'').split(/[-_|｜\s]+/).filter(p=>p.length>=3&&!/^(TT|US|UK|JP|0\d|Hook\w|Pacing\d)$/i.test(p));
+  return parts.some(p=>String(w.title||'').includes(p));
+ })||null;
+}
+function classifyWork(w){
+ const results=(state?.results||[]).filter(r=>r.workId===w.id);
+ const snap=matchWorkSnapshot(w);
+ const isActive=['queued','running','waiting_user'].includes(w.status);
+ let group='in_progress', sub='draft', subLabel='草稿 / 待开始', subs=[];
+ if(w.module==='review'||snap){
+  group='reviewed';
+  if(snap&&snap.retention_3s!=null&&snap.retention_3s>=35)subs.push('top_retention');
+  if(snap&&snap.blind_score_v0!=null&&snap.blind_score_v0>=80)subs.push('top_score');
+  if(w.module==='review'||(snap&&((snap.retention_3s!=null&&snap.retention_3s<25)||(snap.blind_score_v0!=null&&snap.blind_score_v0<78))))subs.push('needs_fix');
+  if(!subs.length)subs.push('top_score');
+  sub=subs[0];
+  subLabel=sub==='top_retention'?'高留存标杆':sub==='top_score'?'高盲评优选':'复盘待优化';
+ }else if(!isActive&&w.status!=='draft'&&['script','production','score'].includes(w.module)&&results.length>0){
+  group='awaiting_data';
+  sub=(w.module==='production'||w.module==='score')?'prod_done':'script_done';
+  subs=[sub];
+  subLabel=sub==='prod_done'?'景别/制作已完成':'脚本已完成';
+ }else{
+  group='in_progress';
+  if(isActive){sub='running';subLabel='AI 执行中 / 待确认';}
+  else if(w.status==='draft'||results.length===0){sub='draft';subLabel='草稿 / 待开始';}
+  else{sub='needs';subLabel='需求调研中';}
+  subs=[sub];
+ }
+ const groupMeta={
+  in_progress:{label:'进行中',cls:'in-progress',icon:'📝'},
+  awaiting_data:{label:'已完成 · 待数据',cls:'awaiting',icon:'✅'},
+  reviewed:{label:'已复盘 · 标杆',cls:'reviewed',icon:'⭐'}
+ }[group];
+ const perfScore=snap?((snap.retention_3s||0)*2+(snap.blind_score_v0||0)):(group==='awaiting_data'?(sub==='prod_done'?50:35)+results.length:10+results.length);
+ return {group,groupMeta,sub,subs,subLabel,snap,resultsCount:results.length,perfScore};
+}
+function workRow(w){
+ const c=classifyWork(w);
+ const marketChip=[w.market,w.platform].filter(Boolean).join(' · ');
+ const metricPills=[];
+ if(c.snap?.retention_3s!=null)metricPills.push(`<span class="sx-metric-pill ${c.snap.retention_3s>=35?'best':'warn'}">3s留存 ${esc(c.snap.retention_3s)}%</span>`);
+ if(c.snap?.blind_score_v0!=null)metricPills.push(`<span class="sx-metric-pill ${c.snap.blind_score_v0>=80?'good':''}">盲评 ${esc(c.snap.blind_score_v0)}分</span>`);
+ if(c.snap?.completion_rate!=null)metricPills.push(`<span class="sx-metric-pill">完播 ${esc(c.snap.completion_rate)}%</span>`);
+ return `<div class="work-row sx-work-row" tabindex="0" role="button" data-work="${w.id}"><div class="work-icon">${icon(w.module==='review'||c.snap?'chart':'file')}</div><div class="work-info"><div class="sx-work-title-line"><strong>${esc(w.title)}</strong><span class="sx-group-tag ${c.groupMeta.cls}">${c.groupMeta.icon} ${esc(c.subLabel)}</span>${marketChip?`<span class="sx-market-mini">${esc(marketChip)}</span>`:''}</div><small>${esc(moduleName(w.module))} · v${w.revision} · ${c.resultsCount?`${c.resultsCount} 轮结果 · `:''}${when(w.updated_at)}</small></div>${metricPills.length?`<div class="sx-task-metrics">${metricPills.join('')}</div>`:''}${badge(w.status)}${icon('arrow')}</div>`;
+}
 function card(c){return `<article class="attention-card"><h3>${icon('bell')} ${esc(c.title)}</h3><p>${esc(c.text)}</p><div class="card-actions">${c.state==='open'?c.options.map((o,i)=>`<button class="btn small ${i===0?'primary':''}" data-answer="${c.id}" data-choice="${i}">${esc(o)}</button>`).join(''):badge('muted',c.state==='decided'?'已回答，等待接续':'已处理')}</div>${c.workId?`<button class="small-link" data-work="${esc(c.workId)}">查看关联作品 →</button>`:''}</article>`;}
 function assetCards(assets){return assets.length?`<div class="asset-grid">${assets.map(a=>`<article class="asset" tabindex="0" role="button" data-asset="${a.id}"><div class="asset-preview">${['.png','.jpg','.jpeg','.webp','.gif'].includes(a.extension)?`<img loading="lazy" src="/api/assets/${a.id}/file" alt="${esc(a.title)}">`:icon(a.extension==='.mp4'?'play':'file')}<span class="asset-type">${esc(state.categories[a.category])}</span></div><div class="asset-body"><h3>${esc(a.title)}</h3><div class="asset-meta"><span>${size(a.size)}</span><span>${esc(assetVerificationText(a))}</span></div><div class="asset-tags">${a.tags.slice(0,3).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div></article>`).join('')}</div>`:empty('还没有符合条件的素材。可以导入文件，或保存一条原始证据。','library');}
 function home(){const open=state.cards.filter(c=>c.state==='open'), active=state.works.filter(w=>['queued','running'].includes(w.status));return heading('把想法，接成下一步。','从真实需求到视频，再让反馈回到创作。')+`<section class="hero"><div><div class="eyebrow">FROM EVIDENCE TO CREATIVE</div><h2>每一条视频，都有依据。<br>每一次反馈，都能接着往下走。</h2><p>整理素材、选择购买任务、运行文字分析，集中处理需要你决定的问题。</p><div class="card-actions" style="margin-top:14px"><button type="button" class="btn primary small" data-new-product>＋ 新建产品开始真实流程</button><button type="button" class="btn small" onclick="window.__shixuDemo?.openEvalModal()">🧪 体验 7 维防污染盲评</button><button type="button" class="btn small" data-route="diagnosis">📊 看盲评 vs 留存校准</button></div></div><div class="hero-art"><div class="hero-tile">${icon('library')}</div><div class="hero-tile">${icon('play')}</div><div class="hero-tile">${icon('chart')}</div></div></section><div class="stats">${[['素材沉淀',state.assets.length,'原件、参考与方法记录','library'],['作品任务',state.works.length,'每个版本保留来源与结果','tasks'],['正在推进',active.length,active.length?'正在执行或等待领取':'当前没有正在执行的任务','play'],['需要你处理',open.length,open.length?'回答后接回原任务':'没有待回答的问题','bell']].map(([label,n,sub,ic])=>`<div class="stat"><div class="stat-top">${label}${icon(ic)}</div><strong>${n}</strong><small>${sub}</small></div>`).join('')}</div><div class="grid2"><section><div class="section-heading"><h2>最近的作品</h2><button class="small-link" data-route="tasks">全部任务 →</button></div><div class="panel flush">${state.works.slice(0,4).map(workRow).join('')||empty('从一个具体的购买问题开始。')}</div><div class="section-heading"><h2>常用素材</h2><button class="small-link" data-route="library">进入素材库 →</button></div>${assetCards(state.assets.filter(a=>a.category==='product').slice(0,3))}</section><aside><div class="section-heading"><h2>需要你处理</h2><span class="hint">本地卡片</span></div>${open.length?open.slice(0,3).map(card).join(''):`<div class="panel">${empty('暂时没有待处理问题。','check')}</div>`}<div class="section-heading"><h2>最近动态</h2></div><div class="panel">${state.activity.slice(0,5).map(a=>`<div class="activity"><div>${esc(activityName(a))}<small>${when(a.created_at)}</small></div></div>`).join('')||empty('操作记录会保留在这里。')}</div></aside></div><div class="section-heading"><h2>一条作品的能力模块</h2><span class="hint">按当前任务调用</span></div><div class="modules">${state.modules.map(m=>`<div class="module">${icon(m.id==='review'||m.id==='ads'?'chart':m.id==='production'?'play':'file')}<h3>${esc(m.name)}</h3><p>${esc(m.description)}</p>${badge(m.available?'ready':'muted',m.available?'可运行':'执行待接入')}</div>`).join('')}</div>`;}
@@ -210,7 +260,40 @@ function library() {
           `<button class="filter ${category === key ? 'active' : ''}" data-category="${esc(key)}">${esc(label)}</button>`).join('')}</div>`}
       ${assetCards(assets)}`;
 }
-function tasks(){return heading('作品任务','一条作品一个事项。改稿、回答和结果沿着原任务继续。',`<button class="btn primary" data-new-product>${icon('plus')}新建产品</button> <button class="btn" data-action="new">其他任务</button> ${state.modules.some(m=>m.id==='breakdown')?'<button class="btn" data-action="new-breakdown">拆解海外视频</button>':''}`)+`<div class="panel flush">${state.works.map(workRow).join('')||empty('还没有作品任务。')}</div>`;}
+function tasks(){
+ const items=state.works.map(w=>({w,c:classifyWork(w)}));
+ const countGroup=g=>g==='all'?items.length:items.filter(x=>x.c.group===g).length;
+ const majorTabs=[
+  ['all','全部任务',''],
+  ['in_progress','进行中 / 草稿','📝'],
+  ['awaiting_data','已完成 · 待数据反馈','✅'],
+  ['reviewed','已复盘 · 标杆优选','⭐']
+ ];
+ const subDefsByGroup={
+  all:[['all','全部小类'],['draft','草稿 / 待开始'],['needs','需求调研中'],['script_done','脚本已完成'],['prod_done','景别/制作已完成'],['top_retention','高留存标杆 (≥35%)'],['top_score','高盲评优选 (≥80分)']],
+  in_progress:[['all','全部进行中'],['draft','草稿 / 待开始'],['needs','需求调研中'],['running','AI 执行中 / 待确认']],
+  awaiting_data:[['all','全部待反馈'],['script_done','脚本已完成（待拍/待发）'],['prod_done','景别/制作已完成（待发）']],
+  reviewed:[['all','全部已复盘'],['top_retention','高留存标杆 (3s≥35%)'],['top_score','高盲评优选 (≥80分)'],['needs_fix','待优化 / Bad Case']]
+ };
+ const groupItems=taskGroup==='all'?items:items.filter(x=>x.c.group===taskGroup);
+ const subDefs=subDefsByGroup[taskGroup]||subDefsByGroup.all;
+ const countSub=s=>s==='all'?groupItems.length:groupItems.filter(x=>x.c.subs.includes(s)).length;
+ let filtered=taskSub==='all'?groupItems:groupItems.filter(x=>x.c.subs.includes(taskSub));
+ filtered=[...filtered].sort((a,b)=>taskSort==='best'
+  ? (b.c.perfScore-a.c.perfScore)||(new Date(b.w.updated_at||0)-new Date(a.w.updated_at||0))
+  : (new Date(b.w.updated_at||0)-new Date(a.w.updated_at||0)));
+ const groupHint={
+  all:'按流程阶段与实测表现自动归类：一眼分清哪些在调研草稿、哪些待回收数据、哪些已跑出标杆。',
+  in_progress:'尚未走完脚本/制作流程的任务（草稿、需求调研中或 AI 正在执行）。',
+  awaiting_data:'脚本或分镜制作已完成，等待上线发布并导入 72h 数据快照进行复盘。',
+  reviewed:'已关联实测留存 / 7 维盲评数据的作品，方便快速挑出高留存标杆或 Bad Case。'
+ }[taskGroup]||'';
+ return heading('作品任务','一条作品一个事项。先按大类看阶段，再按小类挑标杆或续做草稿。',`<button class="btn primary" data-new-product>${icon('plus')}新建产品</button> <button class="btn" data-action="new">其他任务</button> ${state.modules.some(m=>m.id==='breakdown')?'<button class="btn" data-action="new-breakdown">拆解海外视频</button>':''}`)
+  +`<div class="sx-task-tabs" role="tablist" aria-label="任务大类">${majorTabs.map(([id,label,ic])=>`<button type="button" class="sx-task-tab ${taskGroup===id?'active':''}" data-task-group="${id}">${ic?`<span>${ic}</span>`:''}<span>${label}</span><b>${countGroup(id)}</b></button>`).join('')}</div>`
+  +`<div class="sx-task-subbar"><div class="sx-task-subs" role="group" aria-label="任务小类">${subDefs.map(([id,label])=>{const cnt=countSub(id);return `<button type="button" class="filter ${taskSub===id?'active':''}" data-task-sub="${id}">${label} <span class="sx-sub-cnt">${cnt}</span></button>`;}).join('')}</div><div class="sx-task-sort"><button type="button" class="filter ${taskSort==='recent'?'active':''}" data-task-sort="recent">按更新时间</button><button type="button" class="filter ${taskSort==='best'?'active':''}" data-task-sort="best">⭐ 按表现优选</button></div></div>`
+  +`<p class="hint" style="margin:0 0 12px">${esc(groupHint)}</p>`
+  +`<div class="panel flush">${filtered.map(x=>workRow(x.w)).join('')||empty('当前分类下还没有作品任务，可以切换其他分类或点击右上角「新建产品」。')}</div>`;
+}
 function detail(){
  const w=state.works.find(w=>w.id===selected);
  if(!w)return tasks();
@@ -284,7 +367,7 @@ function importForm(){modal('把素材沉淀下来',`<form id="import-form"><div
 function snapshotForm(){modal('导入真实数据快照',`<form id="snapshot-form"><div class="note">粘贴真实报表字段。百分比使用0—100；没有的数据留null，时间包含时区。不会推算缺失指标。</div><div class="field"><label for="snapshot">JSON 数据</label><textarea id="snapshot" class="mono" name="snapshot">${esc(JSON.stringify({video_id:'',published_at:null,captured_at:new Date().toISOString(),source:'manual',traffic_source:'未知',views:null,retention_3s:null,avg_watch_seconds:null,completion_rate:null,product_clicks:null,orders:null,gmv:null,ad_cost:null},null,2))}</textarea></div><div class="form-foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" type="submit">保存快照</button></div></form>`);}
 function rejectAssetForm(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(!usableAsset(a))return preview(key);modal('停用素材',`<form id="asset-reject-form" data-id="${esc(a.id)}"><p>${esc(a.title)}</p><div class="field"><label for="rejection-note">具体停用原因</label><textarea id="rejection-note" name="note" required minlength="8" autofocus placeholder="至少8字，说明错误、过期或不再适用的具体原因。"></textarea></div><p class="hint">原文件和历史记录保留，后续任务与制作不再使用这份素材。</p><div class="form-foot"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn danger">保存原因并停用</button></div></form>`);}
 async function preview(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(a.creative_reference)return creativeReferencePreview(a);let media='';const src=`/api/assets/${a.id}/file`;if(['.webp','.png','.jpg','.jpeg','.gif'].includes(a.extension))media=`<img class="preview-large" src="${src}" alt="${esc(a.title)}">`;else if(a.extension==='.mp4')media=`<video class="preview-large" controls src="${src}"></video>`;else if(['.mp3','.wav'].includes(a.extension))media=`<audio controls src="${src}"></audio>`;else if(['.md','.txt','.csv','.json','.srt','.vtt'].includes(a.extension)){const text=await fetch(src).then(r=>r.text());media=`<pre class="file-text">${esc(text.slice(0,24000))}</pre>`;}else media=`<a class="btn" href="${src}" target="_blank" rel="noopener">打开已登记文件</a>`;modal('素材详情',`${media}<div class="section-heading"><h2>${esc(a.title)}</h2>${badge('muted',assetVerificationText(a))}</div><div class="metadata"><div><label>素材来源（用户声明）</label><p>${esc(originNames[a.origin]||originNames.unknown)}</p></div><div><label>使用状态</label><p>${esc(assetVerificationText(a))}</p></div>${!usableAsset(a)?`<div><label>停用原因</label><p>${esc(a.rejection_note||'未登记具体原因')}</p></div>`:''}<div><label>用途与备注</label><p>${esc(a.note||'未填写')}</p></div><div><label>标签</label><p>${esc(a.tags.join(' · ')||'未填写')}</p></div><div><label>原始文件</label><p>${esc(a.path)}</p></div><div><label>来源与范围</label><p>${esc(a.source_url||'本地文件')}<br>市场：${esc(a.market)} · 使用范围：${esc(a.rights)}</p></div><div><label>内容指纹</label><p>${esc(a.sha256)}</p></div></div>${usableAsset(a)?`<div class="card-actions"><button class="btn danger" data-asset-reject="${esc(a.id)}">停用这份素材</button></div>`:''}`);}
-document.addEventListener('click',async e=>{const b=e.target.closest('button,[data-work],[data-asset]');if(!b)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.route){route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;window.scrollTo(0,0);return render();}if(b.dataset.assetReject)return rejectAssetForm(b.dataset.assetReject);if(b.dataset.asset)return await preview(b.dataset.asset);if(b.dataset.methodFilter){methodFilter=b.dataset.methodFilter;return render();}if(b.hasAttribute('data-category')){category=b.dataset.category;methodFilter='';return render();}if(b.dataset.action==='new')return workForm();if(b.dataset.action==='new-breakdown')return workForm(null,{module:'breakdown'});if(b.dataset.action==='edit')return workForm(b.dataset.id);if(b.dataset.action==='import')return importForm();if(b.dataset.action==='capture-reference')return creativeReferenceForm();if(b.dataset.action==='snapshot')return snapshotForm();if(b.dataset.advanceRun){b.disabled=true;const target=b.dataset.targetModule||'';await api(`/works/${encodeURIComponent(b.dataset.advanceRun)}/advance-and-run`,'POST',{target_module:target});toast(target==='script'?'已确认痛点与 SAB，正在生成分镜脚本…':target==='production'?'已进入 80 分编导景别与运镜细化…':'已推进至下一阶段并开始执行…');await refresh();window.scrollTo({top:0,behavior:'smooth'});return;}if(b.dataset.evalResult){const r=state.results.find(x=>x.id===b.dataset.evalResult);const w=state.works.find(x=>x.id===b.dataset.workId);window.__shixuDemo?.openEvalModal(buildScriptTextForEval(r),w?.title||'');return;}if(b.dataset.copyVo){const r=state.results.find(x=>x.id===b.dataset.copyVo);const vo=extractVoiceoverText(r);if(!vo)return toast('当前结果暂无可复制的口播内容。');await copyTextToClipboard(vo);return toast('已复制纯文本口播稿到剪贴板');}if(b.dataset.run){b.disabled=true;await api(`/works/${b.dataset.run}/run`,'POST',{});toast('任务已开始执行，结果将直接呈现在顶部。');await refresh();window.scrollTo({top:0,behavior:'smooth'});return;}if(b.dataset.cancel){await api(`/works/${b.dataset.cancel}/cancel`,'POST',{});toast('已暂停新执行；已产生的结果保留。');return await refresh();}if(b.dataset.answer){b.disabled=true;await api(`/cards/${b.dataset.answer}/answer`,'POST',{choice:Number(b.dataset.choice)});toast('回答已接回原任务。');return await refresh();}if(b.dataset.exportScript)return await downloadScript(b);if(b.dataset.diagnose){const s=state.snapshots.find(s=>s.id===b.dataset.diagnose);return workForm(null,{title:`${s.video_id||'视频'} · 表现诊断`,module:'review',brief:`请只依据下面的真实导入快照作初步诊断。缺少发布版、逐秒曲线、对照或流量信息时保留未知，提出最小补证。不得凭平均观看推断第3秒流失。\n数据来源记录：${s.id}\n${JSON.stringify(s,null,2)}`});}}catch(err){toast(err.message);await refresh();}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button,[data-work],[data-asset]');if(!b)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.route){route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;window.scrollTo(0,0);return render();}if(b.dataset.assetReject)return rejectAssetForm(b.dataset.assetReject);if(b.dataset.asset)return await preview(b.dataset.asset);if(b.dataset.methodFilter){methodFilter=b.dataset.methodFilter;return render();}if(b.hasAttribute('data-category')){category=b.dataset.category;methodFilter='';return render();}if(b.dataset.taskGroup){taskGroup=b.dataset.taskGroup;taskSub='all';return render();}if(b.dataset.taskSub){taskSub=b.dataset.taskSub;return render();}if(b.dataset.taskSort){taskSort=b.dataset.taskSort;return render();}if(b.dataset.action==='new')return workForm();if(b.dataset.action==='new-breakdown')return workForm(null,{module:'breakdown'});if(b.dataset.action==='edit')return workForm(b.dataset.id);if(b.dataset.action==='import')return importForm();if(b.dataset.action==='capture-reference')return creativeReferenceForm();if(b.dataset.action==='snapshot')return snapshotForm();if(b.dataset.advanceRun){b.disabled=true;const target=b.dataset.targetModule||'';await api(`/works/${encodeURIComponent(b.dataset.advanceRun)}/advance-and-run`,'POST',{target_module:target});toast(target==='script'?'已确认痛点与 SAB，正在生成分镜脚本…':target==='production'?'已进入 80 分编导景别与运镜细化…':'已推进至下一阶段并开始执行…');await refresh();window.scrollTo({top:0,behavior:'smooth'});return;}if(b.dataset.evalResult){const r=state.results.find(x=>x.id===b.dataset.evalResult);const w=state.works.find(x=>x.id===b.dataset.workId);window.__shixuDemo?.openEvalModal(buildScriptTextForEval(r),w?.title||'');return;}if(b.dataset.copyVo){const r=state.results.find(x=>x.id===b.dataset.copyVo);const vo=extractVoiceoverText(r);if(!vo)return toast('当前结果暂无可复制的口播内容。');await copyTextToClipboard(vo);return toast('已复制纯文本口播稿到剪贴板');}if(b.dataset.run){b.disabled=true;await api(`/works/${b.dataset.run}/run`,'POST',{});toast('任务已开始执行，结果将直接呈现在顶部。');await refresh();window.scrollTo({top:0,behavior:'smooth'});return;}if(b.dataset.cancel){await api(`/works/${b.dataset.cancel}/cancel`,'POST',{});toast('已暂停新执行；已产生的结果保留。');return await refresh();}if(b.dataset.answer){b.disabled=true;await api(`/cards/${b.dataset.answer}/answer`,'POST',{choice:Number(b.dataset.choice)});toast('回答已接回原任务。');return await refresh();}if(b.dataset.exportScript)return await downloadScript(b);if(b.dataset.diagnose){const s=state.snapshots.find(s=>s.id===b.dataset.diagnose);return workForm(null,{title:`${s.video_id||'视频'} · 表现诊断`,module:'review',brief:`请只依据下面的真实导入快照作初步诊断。缺少发布版、逐秒曲线、对照或流量信息时保留未知，提出最小补证。不得凭平均观看推断第3秒流失。\n数据来源记录：${s.id}\n${JSON.stringify(s,null,2)}`});}}catch(err){toast(err.message);await refresh();}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-work],[data-asset]'))e.target.click();});
 document.addEventListener('input',e=>{if(e.target.id==='asset-search'){search=e.target.value;const pos=e.target.selectionStart;render();$('#asset-search')?.focus();$('#asset-search')?.setSelectionRange(pos,pos);}});
 document.addEventListener('change',e=>{const form=e.target.closest('#work-form');if(!form)return;if(e.target.name==='source_video_asset_id'){const frame=form.elements.last_frame_asset_id,frames=lastFrameAssets(e.target.value),selected=frames.some(a=>a.id===frame.value)?frame.value:'';frame.innerHTML=assetOptions(frames,selected,'请选择该视频的实际末帧');}if(['module','change_scope','source_video_asset_id'].includes(e.target.name))syncWorkScope();});
