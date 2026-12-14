@@ -370,7 +370,9 @@ function normalizeNeedsStructured(parsed, { market, platform, productTitle, grou
       usage_context: String(item.usage_context || '').trim(),
       visual_details: String(item.visual_details || '').trim(),
       scene_prompt_en: String(item.scene_prompt_en || '').trim(),
-      ref_search_url: `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`
+      visual_search_query: q,
+      ref_search_url: `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`,
+      preview_images: []
     };
   });
 
@@ -718,6 +720,51 @@ export default async function handler(req, res) {
     const parsedJson = extractJsonFromText(out.text);
 
     let structured = null;
+async function fetchRealScenePhotos(query) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const photos = [];
+  const pushUnique = item => {
+    if (!item?.thumb || photos.length >= 2) return;
+    if (!photos.some(p => p.thumb === item.thumb)) photos.push(item);
+  };
+
+  try {
+    const r = await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=4`, {
+      headers: { 'User-Agent': 'ShixuWorkspace/1.0' },
+      signal: AbortSignal.timeout(3200)
+    });
+    if (r.ok) {
+      const data = await r.json();
+      for (const item of (data.results || [])) {
+        if (item?.thumbnail && item?.url) {
+          pushUnique({ thumb: item.thumbnail, url: item.foreign_landing_url || item.url, title: item.title || q, source: 'Openverse' });
+        }
+      }
+    }
+  } catch {}
+
+  if (photos.length < 2) {
+    try {
+      const r2 = await fetch(`https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=4&prop=imageinfo&iiprop=url|mime&iiurlwidth=640&format=json`, {
+        headers: { 'User-Agent': 'ShixuWorkspace/1.0' },
+        signal: AbortSignal.timeout(3200)
+      });
+      if (r2.ok) {
+        const data2 = await r2.json();
+        for (const p of Object.values(data2.query?.pages || {})) {
+          const info = p?.imageinfo?.[0];
+          if (info?.thumburl && /^image\/(jpeg|png|webp)$/i.test(info.mime || '')) {
+            pushUnique({ thumb: info.thumburl, url: info.descriptionurl || info.url || info.thumburl, title: String(p.title || q).replace(/^File:/, ''), source: 'Wikimedia' });
+          }
+        }
+      }
+    } catch {}
+  }
+
+  return photos;
+}
+
     if (moduleId === 'needs' && parsedJson) {
       structured = normalizeNeedsStructured(parsedJson, {
         market,
@@ -725,6 +772,11 @@ export default async function handler(req, res) {
         productTitle: work.title || '',
         groundedSources
       });
+      if (Array.isArray(structured.real_scenes) && structured.real_scenes.length) {
+        await Promise.all(structured.real_scenes.slice(0, 3).map(async sc => {
+          sc.preview_images = await fetchRealScenePhotos(sc.visual_search_query || sc.scene_name);
+        }));
+      }
     } else if (moduleId === 'script' && parsedJson) {
       structured = normalizeScriptStructured(parsedJson, {
         durationSeconds,
