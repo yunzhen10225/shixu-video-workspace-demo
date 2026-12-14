@@ -133,11 +133,6 @@ const STAGE_PROMPTS = {
   ]
 }
 \`\`\``
-    { "title": "Bad Case 根因诊断", "bullets": ["要点1", "要点2"] },
-    { "title": "下一轮最小变量复测方案", "bullets": ["要点1", "要点2"] }
-  ]
-}
-\`\`\``
 };
 
 function isValidHttpUrl(url) {
