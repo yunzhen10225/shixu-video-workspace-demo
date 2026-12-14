@@ -526,9 +526,264 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
     dlg.querySelector('#demo-feishu-reject')?.addEventListener('click', () => handle(1, '打回补充近景证明'));
   }
 
-  window.__shixuDemo = { openEvalModal, openFeishuModal, openArchModal };
+  const E2E_PRESETS = {
+    magsafe: {
+      name: 'MagSafe 强磁车载手机支架（美区汽配）',
+      market: 'TikTok US · 汽配车载',
+      pains: [
+        { src: 'Amazon 1★ 差评', en: '"Suction cup melts off the dashboard in Texas summer heat."', zh: '高温暴晒吸盘融化脱落，车主极度反感粘胶/吸盘款。' },
+        { src: 'Reddit r/cars', en: '"My phone flew off on a pothole right when I needed GPS."', zh: '过坑洼/急刹车手机飞出，核心需要“单手吸稳+强颠簸实测”。' },
+        { src: 'TikTok 评论区', en: '"Hate squeezing spring clamps with two hands while driving."', zh: '讨厌双手掰夹臂，追求 1 秒单手啪嗒吸附的解压动作。' }
+      ],
+      hooks: [
+        { code: 'Hook A · 强动作特写', score: 87.5, ret3s: 43.8, comp: 27.4, status: 'good', vo: '0–2.5s 急刹实测近景+脆响：“Hit a pothole at 40mph—watch why this N52 magnet never drops your phone.”' },
+        { code: 'Hook B · 痛点反问', score: 78.0, ret3s: 31.2, comp: 18.6, status: 'good', vo: '0–2.5s 撕掉融化旧支架：“Still peeling melted suction cups off your dash every summer?”' },
+        { code: 'Hook C · 纯口播(拦截)', score: 66.5, ret3s: 17.9, comp: 9.2, status: 'warn', vo: '0–2.5s 车内纯口播无手持特写：“Let me tell you three reasons why you need a better car mount.”' }
+      ],
+      pipeline: [
+        { item: 'Hook A 首帧场景图 + 急刹防抖动态特写', stack: 'Cloudflare · Seedream → Seedance', cost: '¥0.42', time: '68s' },
+        { item: 'Hook B 高温对比图 + 单手吸附转场镜头', stack: 'Cloudflare · Seedream → Seedance', cost: '¥0.39', time: '62s' },
+        { item: '中后段共用实测 + 英文字幕/音效合成', stack: '可灵 + FFmpeg 节奏快切 (1.8s/镜)', cost: '¥0.35', time: '54s' }
+      ]
+    },
+    camp_light: {
+      name: '便携折叠户外露营灯（美区户外）',
+      market: 'TikTok US · 户外露营',
+      pains: [
+        { src: 'REI 评论', en: '"Blinding harsh white light ruins the whole campfire vibe."', zh: '冷白光刺眼破坏露营氛围，需要暖光无极调光演示。' },
+        { src: 'TikTok 评论区', en: '"Takes up half my backpack and dies after one night."', zh: '体积太大占背包，且续航虚标，需要折叠对比与充电宝反充实测。' },
+        { src: 'Reddit r/camping', en: '"No hook to hang inside a tent ceiling."', zh: '帐篷内不好挂，顶部磁吸+隐藏挂钩是一眼种草卖点。' }
+      ],
+      hooks: [
+        { code: 'Hook A · 折叠展开特写', score: 86.0, ret3s: 42.1, comp: 26.0, status: 'good', vo: '0–2.5s 掌心大小 1 秒展开成三叶主灯：“Fits in your palm, lights up the entire campsite in 1 second.”' },
+        { code: 'Hook B · 停电应急场景', score: 79.5, ret3s: 33.4, comp: 19.5, status: 'good', vo: '0–2.5s 夜间帐篷一秒点亮暖光：“Stop packing bulky lanterns—this one charges your phone too.”' },
+        { code: 'Hook C · 参数平铺(拦截)', score: 64.0, ret3s: 16.5, comp: 8.8, status: 'warn', vo: '0–2.5s 静态产品图口播：“This camping lantern has 10000mAh battery and three modes.”' }
+      ],
+      pipeline: [
+        { item: 'Hook A 掌心展开三叶灯动态特写', stack: 'Cloudflare · Seedream → Seedance', cost: '¥0.40', time: '64s' },
+        { item: 'Hook B 夜间帐篷暖光切换动效', stack: 'Cloudflare · Seedream → Seedance', cost: '¥0.38', time: '59s' },
+        { item: '共用防水/反充演示 + 英文口播字幕', stack: '可灵 + FFmpeg 快切', cost: '¥0.33', time: '50s' }
+      ]
+    }
+  };
+
+  function buildCustomPreset(customName) {
+    const clean = String(customName || '').trim() || 'MagSafe 强磁车载手机支架';
+    return {
+      name: clean,
+      market: 'TikTok US · 自定义新品',
+      pains: [
+        { src: 'Amazon / Reddit 抓取', en: `"Tired of cheap ${clean} alternatives breaking after two weeks."`, zh: `美区买家对同类「${clean}」最大的顾虑是耐用性与真实效果不符。` },
+        { src: 'TikTok 高赞评论', en: '"Show it working in real life, not just studio photos!"', zh: '观众对棚拍图免疫，前 2 秒必须看到一手实拍动作证明。' },
+        { src: '竞品差评聚合', en: '"Setup took forever—wish it worked out of the box."', zh: '上手门槛高易劝退，需要 1 秒操作对比突出省心。' }
+      ],
+      hooks: [
+        { code: 'Hook A · 0-2s 实物强动作', score: 85.5, ret3s: 41.2, comp: 25.1, status: 'good', vo: `0–2.5s 近景实拍动作+音效：“Watch how this ${clean} solves the #1 headache in 2 seconds.”` },
+        { code: 'Hook B · 痛点对比切入', score: 77.0, ret3s: 30.5, comp: 17.8, status: 'good', vo: `0–2.5s 新旧对比分屏：“Stop wasting money on flimsy ${clean}—here’s the real upgrade.”` },
+        { code: 'Hook C · 纯口播(拦截)', score: 65.0, ret3s: 18.1, comp: 9.0, status: 'warn', vo: `0–2.5s 人物纯口播无特写：“Today I want to introduce this new ${clean} to everyone.”` }
+      ],
+      pipeline: [
+        { item: `Hook A「${clean}」近景动作首帧 + 动态演示`, stack: 'Cloudflare · Seedream → Seedance', cost: '¥0.41', time: '65s' },
+        { item: `Hook B「${clean}」痛点对比转场镜头`, stack: 'Cloudflare · Seedream → Seedance', cost: '¥0.38', time: '60s' },
+        { item: '共用中后段证明 + 英文口播与字幕合成', stack: '可灵 + FFmpeg 节奏快切', cost: '¥0.34', time: '52s' }
+      ]
+    };
+  }
+
+  function openNewProductFlow() {
+    let presetKey = 'magsafe';
+    let currentData = E2E_PRESETS.magsafe;
+    let step = 1;
+    let liveScoreCache = null;
+    let committedToWorkspace = false;
+
+    const stepLabels = ['抓美区痛点', '3版A/B脚本', '7维盲评把关', 'Cloudflare出片', '飞书审批发布', '72h复盘入库'];
+
+    function renderFlow() {
+      const stepsHtml = stepLabels.map((lbl, idx) => {
+        const n = idx + 1;
+        const cls = n < step ? 'done' : (n === step ? 'active' : '');
+        return `<div class="e2e-step ${cls}"><b>STEP ${n}</b>${lbl}</div>`;
+      }).join('');
+
+      let bodyHtml = '';
+      if (step === 1) {
+        bodyHtml = `<div class="e2e-box">
+          <h3>Step 1 · 自动抓取美区买家真实痛点（证据溯源防编造）</h3>
+          <div class="e2e-grid3">
+            ${currentData.pains.map(p => `<div class="e2e-mini"><strong>${p.src}</strong><p style="margin:6px 0;color:#20392e"><em>${p.en}</em></p><p style="margin:0;color:#5c6857">${p.zh}</p></div>`).join('')}
+          </div>
+          <div class="note" style="margin:12px 0 0">每条痛点自动绑定来源与 SHA-256 内容指纹，进入下一步前锁定事实边界，禁止 AI 夸大产品参数。</div>
+        </div>`;
+      } else if (step === 2) {
+        bodyHtml = `<div class="e2e-box">
+          <h3>Step 2 · 拆解爆款结构 → 控制变量生成 3 版开头脚本</h3>
+          <p class="hint" style="margin:0 0 10px">中后段演示与 CTA 完全共用，只换前 2.5 秒开头，确保发布后能归因出真实停滑变量：</p>
+          <div class="e2e-grid3">
+            ${currentData.hooks.map(h => `<div class="e2e-mini ${h.status}"><strong>${h.code}</strong><p style="margin:6px 0 0">${h.vo}</p></div>`).join('')}
+          </div>
+        </div>`;
+      } else if (step === 3) {
+        const scoreInfo = liveScoreCache
+          ? `✅ 已实测调用云端盲评接口：Hook A 实得 <b>${liveScoreCache.total} 分</b>（耗时 ${liveScoreCache.latency_ms}ms · tool_events=0 · SHA-256 ${String(liveScoreCache.script_sha256 || '').slice(0, 12)}…）`
+          : '点击下方按钮实时调用 /api/demo/score，或在预设盲评中查看 3 版得分与废稿拦截：';
+        bodyHtml = `<div class="e2e-box">
+          <h3>Step 3 · 开拍前 7 维防污染盲评（拦截低质废稿）</h3>
+          <div class="note" style="margin:0 0 12px">${scoreInfo}</div>
+          <div class="e2e-grid3">
+            ${currentData.hooks.map(h => `<div class="e2e-mini ${h.status}">
+              <strong>${h.code}</strong>
+              <div style="font-size:20px;font-weight:700;margin:6px 0;color:${h.status === 'warn' ? '#b84a27' : '#20392e'}">${h.score} <span style="font-size:11px;font-weight:400">/ 100</span></div>
+              <p style="margin:0">${h.status === 'warn' ? '❌ 拦截：前 2 秒无实物近景动作证明，按历史 Bad Case 记忆预测高流失，建议弃用或补拍特写。' : '✅ 通过：前 3 秒动作与美区痛点对齐，无夸大违规词，放行进入出片队列。'}</p>
+            </div>`).join('')}
+          </div>
+          <div class="card-actions"><button type="button" class="btn small" id="e2e-live-score">🧪 实时调用云端接口复核 Hook A</button></div>
+        </div>`;
+      } else if (step === 4) {
+        bodyHtml = `<div class="e2e-box">
+          <h3>Step 4 · 接入 Cloudflare 批量生图 → 生视频动效管线</h3>
+          <p class="hint" style="margin:0 0 10px">通过筛选的 Hook A / B 自动推送至 Cloudflare 队列（Seedream 生图 → Seedance 图生视频 + 特效转场），总预估成本 <b>¥1.16 / 套</b>、耗时约 <b>3 分钟</b>：</p>
+          ${currentData.pipeline.map(row => `<div class="connection" style="padding:11px 0"><div><p style="margin:0 0 3px"><b>${row.item}</b></p><small>${row.stack}</small></div><b>已完成 · ${row.time} · ${row.cost}</b></div>`).join('')}
+        </div>`;
+      } else if (step === 5) {
+        bodyHtml = `<div class="e2e-box">
+          <h3>Step 5 · 飞书卡片人工确认（Human-in-the-loop）→ 定时自动发 TikTok</h3>
+          <div class="feishu-card" style="margin:8px 0">
+            <div class="feishu-head"><span>拾序工作台 · 新品发布审批卡</span><span style="font-size:11px">TikTok US 定时队列</span></div>
+            <div class="feishu-body">
+              <strong>新品：${currentData.name}</strong>
+              <div class="feishu-kv">
+                • 放行版本：Hook A（盲评 ${currentData.hooks[0].score}）+ Hook B（盲评 ${currentData.hooks[1].score}）<br>
+                • 已自动拦截：Hook C（缺前 2 秒实物特写）<br>
+                • 发布计划：美西时间 18:00 定时自动发布至 TikTok，并在 72h 后自动回传数据至飞书。
+              </div>
+              <button type="button" class="btn primary" id="e2e-approve-publish">✅ 批准发布并回传 72h 复盘数据 →</button>
+            </div>
+          </div>
+        </div>`;
+      } else {
+        bodyHtml = `<div class="e2e-box">
+          <h3>Step 6 · 72h 真实留存回流 & 自动写入工作台闭环</h3>
+          <p class="hint" style="margin:0 0 12px">数据已每日自动回传至飞书并同步入库「复盘与诊断」——验证 Hook A 强动作特写 3 秒留存遥遥领先：</p>
+          ${currentData.hooks.map(h => `<div class="e2e-bar-row">
+            <span><b>${h.code}</b></span>
+            <div class="e2e-track"><div class="e2e-fill ${h.status === 'warn' ? 'bad' : ''}" style="width:${Math.min(100, h.ret3s * 2)}%"></div></div>
+            <span><b>${h.ret3s}%</b> 3s留存</span>
+          </div>`).join('')}
+          <div class="eval-calib-box" style="margin:14px 0 0">
+            <h3>✅ 新产品已沉淀进当前工作台</h3>
+            <p>本次试跑的 <strong>「${currentData.name}」</strong> 已自动写入首页「最近的作品」与「复盘与诊断」数据表（关闭此弹窗即可直接查看），下一轮选题将自动沿用 Hook A 强动作模式。</p>
+          </div>
+        </div>`;
+      }
+
+      showDemoModal('▶ 60 秒试跑：丢一个新产品跑完 AI 全流程', `
+        <div class="e2e-presets">
+          <button type="button" class="e2e-preset ${presetKey === 'magsafe' ? 'active' : ''}" data-e2e-preset="magsafe">🚗 MagSafe 强磁车载支架（汽配）</button>
+          <button type="button" class="e2e-preset ${presetKey === 'camp_light' ? 'active' : ''}" data-e2e-preset="camp_light">⛺ 户外折叠露营灯</button>
+          <div style="display:flex;gap:6px;flex:1;min-width:200px">
+            <input id="e2e-custom-input" placeholder="或输入任意新产品名（如：宠物自动饮水机）" style="padding:5px 10px;font-size:12px;border:1px solid #dce3d3;border-radius:999px;flex:1">
+            <button type="button" class="btn small" id="e2e-custom-go">套用</button>
+          </div>
+        </div>
+        <div class="e2e-steps">${stepsHtml}</div>
+        ${bodyHtml}
+        <div class="form-foot" style="justify-content:space-between;margin-top:10px;padding-top:14px">
+          <button type="button" class="btn" id="e2e-prev" ${step === 1 ? 'disabled' : ''}>← 上一步</button>
+          <div style="display:flex;gap:8px">
+            ${step < 6 ? `<button type="button" class="btn primary" id="e2e-next">${step === 5 ? '批准并看 72h 复盘 →' : '推进下一步 →'}</button>` : `<button type="button" class="btn primary" id="e2e-finish">关闭并在工作台查看结果</button>`}
+          </div>
+        </div>
+      `);
+
+      const dlg = document.getElementById('demo-dialog');
+      dlg.querySelectorAll('[data-e2e-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          presetKey = btn.dataset.e2ePreset;
+          currentData = E2E_PRESETS[presetKey];
+          step = 1;
+          liveScoreCache = null;
+          committedToWorkspace = false;
+          renderFlow();
+        });
+      });
+      dlg.querySelector('#e2e-custom-go')?.addEventListener('click', () => {
+        const val = dlg.querySelector('#e2e-custom-input')?.value?.trim();
+        if (!val) return toast('请先输入一个新产品名称');
+        presetKey = 'custom';
+        currentData = buildCustomPreset(val);
+        step = 1;
+        liveScoreCache = null;
+        committedToWorkspace = false;
+        renderFlow();
+      });
+      dlg.querySelector('#e2e-prev')?.addEventListener('click', () => { if (step > 1) { step--; renderFlow(); } });
+      const advance = async () => {
+        if (step === 5 && !committedToWorkspace) {
+          const st = await loadState();
+          const newWorkId = 'work-e2e-' + Date.now();
+          st.works.unshift({
+            id: newWorkId,
+            title: `${currentData.name}｜AI 全流程试跑`,
+            brief: `由「新产品 6 步全流程」自动生成：已完成美区痛点抓取、Hook A/B/C 控制变量脚本、7 维盲评（拦截 Hook C）、Cloudflare 批量出片与飞书审批发布。`,
+            module: 'review',
+            status: 'ready',
+            revision: 1,
+            asset_ids: [],
+            change_scope: 'full',
+            updated_at: new Date().toISOString()
+          });
+          st.snapshots.unshift({
+            id: 'snap-e2e-' + Date.now(),
+            video_id: `TT-US-NEW-${currentData.name.slice(0, 10)}-HookA`,
+            captured_at: new Date().toISOString(),
+            views: 16420,
+            retention_3s: currentData.hooks[0].ret3s,
+            completion_rate: currentData.hooks[0].comp,
+            product_clicks: 368,
+            orders: 22,
+            blind_score_v0: currentData.hooks[0].score,
+            calibration_note: `新品全流程实测：Hook A 强动作特写 3s 留存 ${currentData.hooks[0].ret3s}%，远超被盲评拦截的纯口播 Hook C（${currentData.hooks[2].ret3s}%）。`
+          });
+          st.activity.unshift({ type: 'work.created', created_at: new Date().toISOString() });
+          saveState();
+          committedToWorkspace = true;
+          toast(`已批准发布并将「${currentData.name}」写入工作台与复盘表`);
+        }
+        if (step < 6) { step++; renderFlow(); }
+      };
+      dlg.querySelector('#e2e-next')?.addEventListener('click', advance);
+      dlg.querySelector('#e2e-approve-publish')?.addEventListener('click', advance);
+      dlg.querySelector('#e2e-finish')?.addEventListener('click', () => {
+        dlg.close();
+        document.querySelector('.nav button[data-route="diagnosis"]')?.click();
+      });
+      dlg.querySelector('#e2e-live-score')?.addEventListener('click', async e => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        b.textContent = '盲评接口计算中…';
+        try {
+          const r = await origFetch('/api/demo/score', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ title: currentData.name, script: currentData.hooks[0].vo + ' Close-up weight test and tap orange cart below!' })
+          });
+          liveScoreCache = await r.json();
+          renderFlow();
+        } catch (err) {
+          toast('盲评请求失败：' + err.message);
+          b.disabled = false;
+        }
+      });
+    }
+
+    renderFlow();
+  }
+
+  window.__shixuDemo = { openEvalModal, openFeishuModal, openArchModal, openNewProductFlow };
 
   window.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('demo-open-e2e')?.addEventListener('click', openNewProductFlow);
     document.getElementById('demo-open-arch')?.addEventListener('click', openArchModal);
     document.getElementById('demo-open-eval')?.addEventListener('click', openEvalModal);
     document.getElementById('demo-open-feishu')?.addEventListener('click', openFeishuModal);
