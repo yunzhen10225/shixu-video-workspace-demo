@@ -108,11 +108,16 @@ export default async function handler(req, res) {
     : '';
 
   const reqs = work.creative_requirements || {};
+  const market = work.market || '美国 (US)';
+  const platform = work.platform || 'TikTok';
+  const lang = reqs.language || (market.includes('CN') ? 'zh-CN' : market.includes('JP') ? 'ja-JP' : market.includes('KR') ? 'ko-KR' : 'en-US');
   const userPrompt = [
     `当前任务名称：${work.title || '未命名新品'}`,
+    `目标国家/市场：${market}`,
+    `目标发布平台：${platform}`,
     `当前阶段：${moduleId}`,
-    `目标与补充说明：${work.brief || '面向美国 TikTok 市场，先做真实买家痛点挖掘与卖点提炼。'}`,
-    `硬约束：最长时长 ${reqs.max_duration_seconds || 15} 秒 | 对白语言 ${reqs.language || 'en-US'} | 语速上限 ${reqs.max_wpm || 180} 词/分`,
+    `目标与补充说明：${work.brief || `面向${market}的${platform}平台，先做真实买家痛点挖掘与本土化卖点提炼。`}`,
+    `硬约束：最长时长 ${reqs.max_duration_seconds || 15} 秒 | 口播/文案目标语言 ${lang}（需符合${market}本土表达与${platform}平台生态） | 语速上限 ${reqs.max_wpm || 180} 词/分`,
     prevText
   ].join('\n');
 

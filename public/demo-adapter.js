@@ -163,6 +163,8 @@
         id: 'work-live-' + Math.random().toString(16).slice(2, 10),
         title: body.title || '新产品任务',
         brief: body.brief || '',
+        market: body.market || '美国 (US)',
+        platform: body.platform || 'TikTok',
         module: body.module || 'needs',
         status: body.run ? 'running' : 'draft',
         revision: 0,

@@ -85,10 +85,34 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
     const materials = getState().assets.filter(asset => ['product', 'evidence', 'media'].includes(asset.category) &&
       !['rejected', 'superseded', 'disabled'].includes(asset.use_status));
     modal('新建产品', `<form id="product-flow-form" data-flow-kind="create">
-      <div class="field"><label for="flow-title">产品名称</label><input id="flow-title" name="title" maxlength="120" required></div>
-      ${field('目标市场和已知情况（选填）', 'brief', '', 4000, false)}
+      <div class="field"><label for="flow-title">产品名称</label><input id="flow-title" name="title" maxlength="120" required placeholder="例如：MagSafe 强磁车载支架 / 折叠露营灯"></div>
+      <div class="form-grid">
+        <div class="field"><label for="flow-market">目标出海国家 / 市场</label>
+          <select id="flow-market" name="market">
+            <option value="美国 (US)" selected>美国 (US)</option>
+            <option value="英国 (UK)">英国 (UK)</option>
+            <option value="欧洲 (EU)">欧洲 (EU)</option>
+            <option value="日本 (JP)">日本 (JP)</option>
+            <option value="韩国 (KR)">韩国 (KR)</option>
+            <option value="东南亚 (SEA)">东南亚 (SEA)</option>
+            <option value="中东 (MENA)">中东 (MENA)</option>
+            <option value="中国大陆 (CN)">中国大陆 (CN)</option>
+          </select>
+        </div>
+        <div class="field"><label for="flow-platform">目标发布平台</label>
+          <select id="flow-platform" name="platform">
+            <option value="TikTok" selected>TikTok</option>
+            <option value="Instagram Reels">Instagram Reels</option>
+            <option value="YouTube Shorts">YouTube Shorts</option>
+            <option value="X (Twitter)">X (Twitter)</option>
+            <option value="抖音">抖音</option>
+            <option value="小红书">小红书</option>
+          </select>
+        </div>
+      </div>
+      ${field('补充背景、卖点或已知情况（选填）', 'brief', '', 4000, false)}
       <div class="field"><label for="flow-duration">成片时长上限（秒）</label>
-        <input id="flow-duration" type="number" name="duration" min="4" max="30" value="15" required></div>
+        <input id="flow-duration" type="number" name="duration" min="4" max="60" value="15" required></div>
       ${materials.length ? `<div class="field"><label for="flow-assets">已有商品或买家资料（选填）</label>
         <select name="asset_ids" id="flow-assets" multiple size="4">${materials.map(asset =>
           `<option value="${esc(asset.id)}">${esc(asset.title)}</option>`).join('')}</select></div>` : ''}
@@ -143,9 +167,14 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
     const { flowKind, workKey } = form.dataset;
     try {
       if (flowKind === 'create') {
+        const market = String(data.get('market') || '美国 (US)');
+        const platform = String(data.get('platform') || 'TikTok');
+        const langMap = { '中国大陆 (CN)': 'zh-CN', '日本 (JP)': 'ja-JP', '韩国 (KR)': 'ko-KR' };
         const work = await api('/works', 'POST', {
           product_workflow: true, run: true, title: data.get('title'), brief: data.get('brief'),
-          creative_requirements: { max_duration_seconds: Number(data.get('duration')) }, asset_ids: data.getAll('asset_ids')
+          market, platform,
+          creative_requirements: { max_duration_seconds: Number(data.get('duration')), language: langMap[market] || 'en-US', max_wpm: 180 },
+          asset_ids: data.getAll('asset_ids')
         });
         close();
         return await openWork(work.id);
