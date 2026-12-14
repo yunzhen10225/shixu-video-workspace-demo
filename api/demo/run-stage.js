@@ -672,6 +672,62 @@ export default async function handler(req, res) {
   const lang = reqs.language || (market.includes('CN') ? 'zh-CN' : market.includes('JP') ? 'ja-JP' : market.includes('KR') ? 'ko-KR' : 'en-US');
   const useSearch = ['needs', 'breakdown'].includes(moduleId);
 
+async function fetchSandbaseRedditPosts({ apiKey, productTitle, market }) {
+  if (!apiKey || !productTitle) return [];
+  const q = `${productTitle} review problem`;
+  try {
+    const resp = await fetch('https://api.sandbase.ai/v1/runs', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: 'reddit/app/dynamic-search',
+        input: {
+          query: q,
+          search_type: 'post',
+          sort: 'RELEVANCE',
+          time_range: 'year',
+          need_format: true
+        }
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!resp.ok) return [];
+    const raw = await resp.json();
+    const out = raw?.output ?? raw?.data ?? raw;
+    const root = Array.isArray(out) ? out[0] : out;
+    const children = root?.data?.children || root?.children || [];
+    const posts = [];
+    for (const item of children) {
+      const p = item?.post || item;
+      if (!p) continue;
+      const url = p.url && /^https?:\/\//i.test(p.url)
+        ? p.url
+        : (p.permalink ? `https://www.reddit.com${p.permalink}` : '');
+      if (!url) continue;
+      const sub = typeof p.subreddit === 'object' ? p.subreddit?.name : p.subreddit;
+      const bodyText = String(p.content?.markdown || p.selftext || '').replace(/\s+/g, ' ').trim();
+      const imgMatch = bodyText.match(/https?:\/\/i\.redd\.it\/[^\s)"']+\.(?:jpg|jpeg|png|webp)/i);
+      const userImage = p.media?.url || p.thumbnail?.url || (imgMatch ? imgMatch[0] : '');
+      posts.push({
+        title: String(p.postTitle || p.title || 'Reddit Discussion').trim(),
+        subreddit: sub ? `r/${sub}` : 'Reddit',
+        url,
+        comments: Number(p.commentCount || 0),
+        score: Number(p.score || 0),
+        excerpt: bodyText.slice(0, 320),
+        user_image: /^https?:\/\//i.test(String(userImage || '')) ? String(userImage) : ''
+      });
+      if (posts.length >= 6) break;
+    }
+    return posts;
+  } catch {
+    return [];
+  }
+}
+
   const userPrompt = [
     `当前任务名称：${work.title || '未命名新品'}`,
     `目标国家/市场：${market}`,
@@ -685,6 +741,7 @@ export default async function handler(req, res) {
 
   const geminiKey = process.env.GEMINI_API_KEY;
   const llmKey = process.env.LLM_API_KEY;
+  const sandbaseKey = process.env.SANDBASE_API_KEY;
 
   if (!geminiKey && !llmKey) {
     return res.status(503).json({
@@ -693,6 +750,16 @@ export default async function handler(req, res) {
   }
 
   try {
+    let redditPosts = [];
+    if (moduleId === 'needs' && sandbaseKey) {
+      redditPosts = await fetchSandbaseRedditPosts({ apiKey: sandbaseKey, productTitle: work.title || '', market });
+    }
+    const redditContext = redditPosts.length
+      ? `\n\n【已通过 SandBase 实时采集到的真实 Reddit 海外买家原帖（请优先引用以下真实原话并原样填写对应的 source_url）】\n` +
+        redditPosts.map((p, i) => `${i + 1}. [${p.subreddit} · ${p.comments}评论] ${p.title}\nURL: ${p.url}\n原文摘要: ${p.excerpt}`).join('\n\n')
+      : '';
+    const finalUserPrompt = userPrompt + redditContext;
+
     let out;
     let usedModel = '';
     let searchFallbackReason = '';
@@ -700,12 +767,12 @@ export default async function handler(req, res) {
     if (geminiKey) {
       usedModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       try {
-        out = await callGemini({ apiKey: geminiKey, model: usedModel, systemPrompt, userPrompt, useSearch });
+        out = await callGemini({ apiKey: geminiKey, model: usedModel, systemPrompt, userPrompt: finalUserPrompt, useSearch });
       } catch (e) {
         // Fallback without search tool if grounding fails on specific model/key/region
         if (useSearch) {
           searchFallbackReason = e.message || 'google_search_failed';
-          out = await callGemini({ apiKey: geminiKey, model: usedModel, systemPrompt, userPrompt, useSearch: false });
+          out = await callGemini({ apiKey: geminiKey, model: usedModel, systemPrompt, userPrompt: finalUserPrompt, useSearch: false });
         } else {
           throw e;
         }
@@ -713,10 +780,11 @@ export default async function handler(req, res) {
     } else {
       usedModel = process.env.LLM_MODEL || 'deepseek-chat';
       const baseUrl = process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1';
-      out = await callOpenAICompat({ apiKey: llmKey, baseUrl, model: usedModel, systemPrompt, userPrompt });
+      out = await callOpenAICompat({ apiKey: llmKey, baseUrl, model: usedModel, systemPrompt, userPrompt: finalUserPrompt });
     }
 
-    const groundedSources = Array.isArray(out.sources) ? out.sources : [];
+    const redditGrounded = redditPosts.map(p => ({ title: `${p.subreddit}: ${p.title}`, url: p.url, user_image: p.user_image }));
+    const groundedSources = [...redditGrounded, ...(Array.isArray(out.sources) ? out.sources : [])];
     const parsedJson = extractJsonFromText(out.text);
 
     let structured = null;
