@@ -90,12 +90,16 @@ const STAGE_PROMPTS = {
 \`\`\`
 要求：pains 给 3-4 条高信息密度痛点，real_scenes 给 2 个典型本土实景，counterexamples 给 2-3 条，missing_materials 给 2-3 条。`,
 
-  script: `你是拾序工作台的「初级分镜脚本（video-ops-script · 60分编导标准）」执行器。
+  script: `你是拾序工作台的「初级分镜脚本（SAB 分层 + 人群交接驱动）」执行器。
 严格遵守以下规则：
-1. 严格按 **S（Scene 场景层，只讲痛点处境、先不讲产品）→ A（Advantage 优势层，引出产品具体功能/设计解决麻烦）→ B（Benefit 利益层，讲用户得到的结果与情绪体验）** 顺序排列分镜，每镜必须标注 \`sab_layer\`（"S" | "A" | "B"）。
-2. 这是**初级脚本阶段**：简单讲清每镜的**核心动作画面**和自然地道的目标语言口播（<= 180 词/分），不要一开始堆砌复杂摄影机位参数（具体景别与运镜留给下一阶段 80 分编导细化）。
-3. 写完脚本后，必须按【60 分编导内容判断力】自我反问并输出 3 项客观判断（\`director_check_60\`）：① 开头钩子能否留住目标人群；② 瞄准的人群准不准；③ 用户是否真的在意该痛点、广告感是否过重。
-4. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
+1. **必须强绑定上一阶段的人群与场景调研结果**：
+   - 0–3 秒 Hook 必须直接借用上一轮的 **L1 触发瞬间** 与 **L4 老外地道原话/情绪**，禁止写通用翻译腔或商家硬广开头；
+   - 每镜的可见证明结果（\`visible_result\`）必须直接回应上一轮 **L3 购买顾虑**；
+   - 画面场景（\`visual\`）必须落进上一轮调研出的 **目标国家真实场景与 L5 原生感置景约束**，避免棚拍感与国内元素。
+2. 严格按 **S（Scene 场景层，只讲痛点处境、先不讲产品）→ A（Advantage 优势层，引出产品具体功能/设计解决麻烦）→ B（Benefit 利益层，讲用户得到的结果与情绪体验）** 顺序排列分镜，每镜必须标注 \`sab_layer\`（"S" | "A" | "B"）。
+3. 这是**初级脚本阶段**：讲清每镜的**核心动作画面**和自然地道的目标语言口播（<= 180 词/分），具体摄影景别与运镜留给下一阶段「制作准备」细化。
+4. 写完脚本后，必须输出 3 项脚本质量客观自检（\`director_check_60\`）：① 开头钩子能否留住目标人群；② 瞄准的人群准不准；③ 用户是否真的在意该痛点、广告感是否过重。
+5. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
 \`\`\`json
 {
   "kind": "script",
@@ -542,8 +546,51 @@ function renderMarkdownReport(structured, rawText, groundedSources) {
   }
 
   if (structured.kind === 'needs') {
-    const lines = [
-      `## 1. 海外真实痛点与溯源证据（${structured.market} · ${structured.platform}）`,
+    const s0 = structured.stage0_verdict;
+    const aud = structured.audience;
+    const scenes = Array.isArray(structured.real_scenes) ? structured.real_scenes : [];
+    const lines = [];
+    if (s0) {
+      lines.push(
+        `## 0. 市场与竞品阶段初筛`,
+        `- **结论**：${s0.decision || '推进'} ｜ **竞品阶段**：${s0.competitor_stage || '—'} ｜ **红利点**：${s0.dividend_type || '—'}`,
+        `- **判断依据**：${s0.rationale || '—'}`,
+        ''
+      );
+    }
+    if (aud) {
+      lines.push(
+        `## 1. 目标国家人群 5 层深度调研（L1–L5）`,
+        `- **核心精准人群**：${aud.core_persona || '—'}`,
+        `- **L1 真实动机与触发瞬间**：${aud.l1_trigger || aud.lifestyle_habits || '—'}`
+      );
+      if (aud.l2_tiers) {
+        lines.push(
+          `- **L2 强需求找品者**：${aud.l2_tiers.high_intent || '—'}`,
+          `- **L2 犹豫型买家**：${aud.l2_tiers.hesitant || '—'}`,
+          `- **L2 无意识潜在人群**：${aud.l2_tiers.latent || '—'}`
+        );
+      }
+      if (aud.l3_objections?.length) lines.push(`- **L3 购买顾虑（决定实拍证据）**：${aud.l3_objections.join('；')}`);
+      if (aud.l4_native_voice?.length) lines.push(`- **L4 老外地道原话与情绪**：${aud.l4_native_voice.join(' ｜ ')}`);
+      if (aud.l5_native_aesthetics) lines.push(`- **L5 原生感与置景约束**：${aud.l5_native_aesthetics}`);
+      if (aud.avoid_persona) lines.push(`- **避开伪需求人群**：${aud.avoid_persona}`);
+      if (aud.readiness_3q) {
+        lines.push(
+          `- **开拍准入 3 问**：卖给谁=${aud.readiness_3q.who || '—'} ｜ 为什么现在买=${aud.readiness_3q.why_now || '—'} ｜ 怎么拍才信服=${aud.readiness_3q.how_prove || '—'}`
+        );
+      }
+      lines.push('');
+    }
+    if (scenes.length) {
+      lines.push(
+        `## 2. 目标国家真实视觉场景（生图与分镜置景依据）`,
+        ...scenes.map((sc, i) => `${i + 1}. **${sc.scene_name}**：${sc.usage_context}｜环境细节：${sc.visual_details}${sc.scene_prompt_en ? `｜Seedream底图Prompt：${sc.scene_prompt_en}` : ''}`),
+        ''
+      );
+    }
+    lines.push(
+      `## 3. 海外真实痛点与溯源证据（${structured.market} · ${structured.platform}）`,
       ...structured.pains.map((p, i) =>
         `${i + 1}. **${p.tag}**（${p.evidence_level} · ${p.source_platform}）\n` +
         (p.quote_original ? `   - 原文引文：${p.quote_original}\n` : '') +
@@ -551,18 +598,18 @@ function renderMarkdownReport(structured, rawText, groundedSources) {
         `   - 溯源链接：${p.source_url}${p.source_is_search ? '（平台检索直达）' : ''}`
       ),
       '',
-      '## 2. 交接给脚本的 SAB 因果链',
-      `- **S（处境与问题）**：${structured.sab.situation}`,
+      '## 4. 交接给脚本的 SAB 因果链',
+      `- **S（处境与问题·不讲产品）**：${structured.sab.situation}`,
       `- **A（产品物理动作证明）**：${structured.sab.product_action}`,
       `- **B（有边界用户利益）**：${structured.sab.user_benefit}`,
       `- **合规与承诺边界**：${structured.sab.boundary}`,
       '',
-      '## 3. 不买原因与反证',
+      '## 5. 不买原因与反证',
       ...(structured.counterexamples.length ? structured.counterexamples.map(c => `- ${c}`) : ['- 暂无']),
       '',
-      '## 4. 待补拍 / 待核查素材',
+      '## 6. 待补拍 / 待核查素材',
       ...(structured.missing_materials.length ? structured.missing_materials.map(m => `- ${m}`) : ['- 暂无'])
-    ];
+    );
     if (structured.grounded_sources?.length) {
       lines.push('', '---', '### 🌐 实时联网检索参考来源', ...structured.grounded_sources.map(s => `- [${s.title}](${s.url})`));
     }
@@ -709,7 +756,7 @@ export default async function handler(req, res) {
   const systemPrompt = STAGE_PROMPTS[moduleId] || STAGE_PROMPTS.needs;
 
   const prevText = Array.isArray(body.previous_results) && body.previous_results.length
-    ? `\n\n【上一阶段已有产出】\n${body.previous_results.slice(0, 2).map(r => `### ${r.module} (v${r.revision})\n${String(r.report || '').slice(0, 2600)}`).join('\n\n')}`
+    ? `\n\n【上一阶段已有产出（必须严格承接其中的人群分层、地道原话、购买顾虑、本土实景与 SAB 策略）】\n${body.previous_results.slice(0, 2).map(r => `### ${r.module} (v${r.revision})\n${String(r.report || '').slice(0, 4800)}`).join('\n\n')}`
     : '';
 
   const reqs = work.creative_requirements || {};
