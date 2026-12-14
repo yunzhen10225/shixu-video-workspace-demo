@@ -14,17 +14,35 @@ const STAGE_PROMPTS = {
 严格遵守以下规则：
 1. 若已开启 Google Search 联网搜索工具，必须先检索目标产品/品类在目标海外市场（Reddit、Amazon 差评、TikTok 评论、专业评测站/论坛）的真实买家痛点、顾虑、不买原因与反证；绝对不要编造不存在的帖子 URL 或虚构数据。
 2. 明确区分证据等级（仅限 "事实" | "买家自述" | "推断" 三选一），不按泛泛热度定方向。
-3. 严格按【SAB 卖点分级模型】输出交接策略（切忌一股脑堆砌卖点）：
+3. **必须完成「目标国家精准人群调研」与「目标国家真实视觉场景调研（给后续 Seedream/Seedance 生图做依据）」**：
+   - \`audience\`：明确高频刚需人群身份、真实生活习惯与活跃本土社区，拒绝泛泛年龄性别标签；
+   - \`real_scenes\`：给出 2-3 个**100% 符合目标国家真实环境细节**的使用场景（如美区郊区车道/皮卡内饰/北美林道、日本紧凑公寓玄关、中东客厅等），写出具体光线/陈设/人物穿着特征、可直接用于生图的英文环境底图提示词（\`scene_prompt_en\`），以及防止画出“国内小区/棚拍感”的本土避坑点。
+4. 严格按【SAB 卖点分级模型】输出交接策略（切忌一股脑堆砌卖点）：
    - situation（S · 场景层，放最前面）：只讲用户的真实生活场景与痛点处境，**严禁在这一层提产品或推销**，作用是筛选精准人群、唤起“这说的就是我”的共鸣；
    - product_action（A · 优势层，第二层）：引出产品本身，讲产品什么具体设计/功能解决了上面场景里的麻烦；
    - user_benefit（B · 利益层，第三层）：讲用户最终获得的体验、情绪与结果，**不是继续讲产品参数**；
    - boundary（严禁夸大或违规承诺的边界）。
-4. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
+5. 请严格输出一个 \`\`\`json ... \`\`\` 代码块（不要输出多余解释文字），JSON 结构必须严格如下：
 \`\`\`json
 {
   "kind": "needs",
   "market": "目标市场",
   "platform": "目标平台",
+  "audience": {
+    "core_persona": "核心精准人群（具体身份与高频刚需情境）",
+    "lifestyle_habits": "该国这类人群的真实日常习惯与消费心理",
+    "active_channels": ["活跃本土社区/平台1", "社区2"],
+    "avoid_persona": "不建议瞄准的伪需求人群"
+  },
+  "real_scenes": [
+    {
+      "scene_name": "真实本土场景名（如：美区郊区皮卡早高峰主驾视角）",
+      "usage_context": "真实使用场景需求与发生时机",
+      "visual_details": "该国真实环境细节（建筑/内饰/材质/自然光/服饰，避免棚拍与国内元素）",
+      "scene_prompt_en": "Photorealistic natural-light environment prompt in English for Seedream background generation",
+      "visual_search_query": "用于在 Google Images 查该国真实参考图的英文关键词"
+    }
+  ],
   "pains": [
     {
       "tag": "痛点标签（4-8字）",
@@ -342,10 +360,31 @@ function normalizeNeedsStructured(parsed, { market, platform, productTitle, grou
   });
 
   const sabRaw = parsed.sab && typeof parsed.sab === 'object' ? parsed.sab : {};
+  const audRaw = parsed.audience && typeof parsed.audience === 'object' ? parsed.audience : null;
+  const rawScenes = Array.isArray(parsed.real_scenes) ? parsed.real_scenes : [];
+  const real_scenes = rawScenes.map((sc, idx) => {
+    const item = sc && typeof sc === 'object' ? sc : {};
+    const q = String(item.visual_search_query || `${market} ${item.scene_name || productTitle} real life`).trim();
+    return {
+      scene_name: String(item.scene_name || `本土场景 ${idx + 1}`).trim(),
+      usage_context: String(item.usage_context || '').trim(),
+      visual_details: String(item.visual_details || '').trim(),
+      scene_prompt_en: String(item.scene_prompt_en || '').trim(),
+      ref_search_url: `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`
+    };
+  });
+
   return {
     kind: 'needs',
     market: String(parsed.market || market).trim(),
     platform: String(parsed.platform || platform).trim(),
+    audience: audRaw ? {
+      core_persona: String(audRaw.core_persona || '').trim(),
+      lifestyle_habits: String(audRaw.lifestyle_habits || '').trim(),
+      active_channels: toStringArray(audRaw.active_channels),
+      avoid_persona: String(audRaw.avoid_persona || '').trim()
+    } : null,
+    real_scenes,
     pains,
     counterexamples: toStringArray(parsed.counterexamples),
     sab: {
