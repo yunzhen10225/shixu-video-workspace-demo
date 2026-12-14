@@ -672,6 +672,51 @@ export default async function handler(req, res) {
   const lang = reqs.language || (market.includes('CN') ? 'zh-CN' : market.includes('JP') ? 'ja-JP' : market.includes('KR') ? 'ko-KR' : 'en-US');
   const useSearch = ['needs', 'breakdown'].includes(moduleId);
 
+function resolveResearchChannels({ productTitle, market, platform }) {
+  const text = String(productTitle || '').toLowerCase();
+  let category = '综合消费品';
+  let verticalSites = ['Amazon 2-3星差评', 'YouTube 实测评论区'];
+  let redditSubs = ['r/BuyItForLife', 'r/reviews'];
+
+  if (/(app|saas|ai|软件|工具|插件|助手|记账|识别|翻译|剪辑|生成)/i.test(text)) {
+    category = 'AI App / 软件工具';
+    verticalSites = ['App Store / Google Play 1-3星差评', 'Product Hunt', 'X (Twitter) 真实吐槽'];
+    redditSubs = ['r/apps', 'r/artificial', 'r/SideProject'];
+  } else if (/(车|汽配|支架|magsafe|行车|胎压|充电|耳机|键盘|数码|mount|car|charger)/i.test(text)) {
+    category = '汽配 / 3C 数码';
+    verticalSites = ['Amazon 2-3星差评', 'YouTube 实测评论区', 'RTINGS / 垂直车友论坛'];
+    redditSubs = ['r/cars', 'r/gadgets', 'r/MagSafe'];
+  } else if (/(登山|露营|帐篷|户外|徒步|运动|野营|hiking|camp|outdoor|pole|lantern)/i.test(text)) {
+    category = '户外 / 运动装备';
+    verticalSites = ['REI / Backcountry 买家评价', 'Amazon 2-3星差评', 'Wirecutter 评测'];
+    redditSubs = ['r/CampingGear', 'r/hiking', 'r/Ultralight'];
+  } else if (/(宠|猫|狗|饮水|粮|美妆|护肤|粉底|面霜|家居|厨房|收纳|冰格|pet|dog|cat|skin|beauty|kitchen)/i.test(text)) {
+    category = '家居 / 宠物 / 美妆日用';
+    verticalSites = ['Home Depot / Chewy / Sephora 评价', 'Amazon 2-3星差评', 'Facebook 垂类兴趣群'];
+    redditSubs = ['r/BuyItForLife', 'r/SkincareAddiction', 'r/dogs'];
+  }
+
+  let marketChannels = [];
+  let useRedditApi = false;
+  if (market.includes('日本') || market.includes('JP')) {
+    marketChannels = ['Amazon.co.jp', 'X (Twitter JP)', '価格.com / @cosme', 'Yahoo!知恵袋'];
+  } else if (market.includes('韩国') || market.includes('KR')) {
+    marketChannels = ['Coupang 差评', 'Naver Cafe / Blog', 'Olive Young', 'YouTube KR'];
+  } else if (market.includes('东南亚') || market.includes('SEA')) {
+    marketChannels = ['Shopee / Lazada 中差评', 'TikTok Shop 评论区', 'Facebook 本地群'];
+  } else if (market.includes('中东') || market.includes('MENA')) {
+    marketChannels = ['Noon / Amazon.ae', 'TikTok / Snapchat 评论区', 'Instagram'];
+  } else if (market.includes('中国大陆') || market.includes('CN')) {
+    marketChannels = ['小红书避坑帖', '京东 / 天猫中差评', '抖音评论区', '知乎'];
+  } else {
+    marketChannels = [...redditSubs.slice(0, 2), ...verticalSites.slice(0, 2)];
+    useRedditApi = true;
+  }
+
+  const channels = [...new Set([...marketChannels, `${platform} 评论区与爆款互动`])].slice(0, 5);
+  return { category, channels, redditSubs, useRedditApi };
+}
+
 async function fetchSandbaseRedditPosts({ apiKey, productTitle, market }) {
   if (!apiKey || !productTitle) return [];
   const q = `${productTitle} review problem`;
@@ -728,14 +773,17 @@ async function fetchSandbaseRedditPosts({ apiKey, productTitle, market }) {
   }
 }
 
+  const routePlan = resolveResearchChannels({ productTitle: work.title || '', market, platform });
   const userPrompt = [
     `当前任务名称：${work.title || '未命名新品'}`,
+    `自动识别产品品类：${routePlan.category}`,
     `目标国家/市场：${market}`,
     `目标发布平台：${platform}`,
+    `本轮动态路由调研阵地：${routePlan.channels.join('、')}`,
     `当前阶段：${moduleId}`,
-    `目标与补充说明：${work.brief || `面向${market}的${platform}平台，先做真实买家痛点挖掘与本土化卖点提炼。`}`,
+    `目标与补充说明：${work.brief || `面向${market}的${platform}平台，优先从「${routePlan.channels.join(' / ')}」挖掘真实买家痛点、人群特征与本土视觉场景。`}`,
     `硬约束：最长时长 ${durationSeconds} 秒 | 口播/文案目标语言 ${lang}（需符合${market}本土表达与${platform}平台生态） | 语速上限 ${reqs.max_wpm || 180} 词/分`,
-    useSearch ? '联网要求：请务必调用 Google Search 检索目标产品在 Reddit / Amazon / TikTok / 海外评测站的真实买家差评、痛点讨论与反证，再按约定 JSON 格式输出。' : '',
+    useSearch ? `联网要求：请优先围绕路由阵地（${routePlan.channels.join(' / ')}）调用 Google Search 检索真实买家差评、痛点讨论与反证，再按约定 JSON 格式输出。` : '',
     prevText
   ].filter(Boolean).join('\n');
 
@@ -751,7 +799,7 @@ async function fetchSandbaseRedditPosts({ apiKey, productTitle, market }) {
 
   try {
     let redditPosts = [];
-    if (moduleId === 'needs' && sandbaseKey) {
+    if (moduleId === 'needs' && sandbaseKey && routePlan.useRedditApi) {
       redditPosts = await fetchSandbaseRedditPosts({ apiKey: sandbaseKey, productTitle: work.title || '', market });
     }
     const redditContext = redditPosts.length
@@ -840,6 +888,7 @@ async function fetchRealScenePhotos(query) {
         productTitle: work.title || '',
         groundedSources
       });
+      structured.routing = { category: routePlan.category, channels: routePlan.channels };
       if (Array.isArray(structured.real_scenes) && structured.real_scenes.length) {
         await Promise.all(structured.real_scenes.slice(0, 3).map(async sc => {
           sc.preview_images = await fetchRealScenePhotos(sc.visual_search_query || sc.scene_name);
