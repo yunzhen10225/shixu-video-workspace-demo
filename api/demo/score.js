@@ -127,7 +127,7 @@ export default async function handler(req, res) {
   // 2A. Prefer Gemini clean-context evaluator (tools explicitly disabled)
   if (geminiKey && allowIp(ip)) {
     try {
-      const gModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+      const gModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

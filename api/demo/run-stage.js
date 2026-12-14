@@ -131,7 +131,7 @@ export default async function handler(req, res) {
     const useSearch = ['needs', 'breakdown'].includes(moduleId);
 
     if (geminiKey) {
-      usedModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+      usedModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       try {
         out = await callGemini({ apiKey: geminiKey, model: usedModel, systemPrompt, userPrompt, useSearch });
       } catch (e) {
