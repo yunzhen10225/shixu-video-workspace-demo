@@ -798,6 +798,10 @@
   white-space: nowrap;
 }
 .sx-pick-badge.on { background: #246340; color: #ffffff; }
+.sx-pain-card.sx-pickable-card,
+.sx-video-scene-card.sx-pickable-card {
+  cursor: pointer;
+}
 .sx-pain-card.sx-pickable-card.selected,
 .sx-video-scene-card.selected {
   border-color: #2c6e49;
