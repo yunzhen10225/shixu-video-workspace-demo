@@ -3,6 +3,7 @@
   const origFetch = window.fetch.bind(window);
   let seedPromise = null;
   let stateCache = null;
+  const inFlightWorks = new Set();
 
   async function loadState() {
     if (stateCache) return stateCache;
@@ -10,6 +11,16 @@
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         stateCache = JSON.parse(saved);
+        // Heal any stale _inFlight or stuck running status left over from a mid-run refresh
+        let healed = false;
+        for (const w of (stateCache.works || [])) {
+          if (w._inFlight) { delete w._inFlight; healed = true; }
+          if (w.status === 'running' && !inFlightWorks.has(w.id)) {
+            w.status = (stateCache.results || []).some(r => r.workId === w.id) ? 'ready' : 'draft';
+            healed = true;
+          }
+        }
+        if (healed) saveState();
         return stateCache;
       }
     } catch {}
@@ -204,9 +215,9 @@
     }
 
     async function executeStageLive(work) {
-      if (work._inFlight) return;
+      if (inFlightWorks.has(work.id)) return;
       const runModule = work.module;
-      work._inFlight = true;
+      inFlightWorks.add(work.id);
       work.status = 'running';
       work.updated_at = new Date().toISOString();
       saveState(true);
@@ -259,6 +270,7 @@
         saveState(true);
         toast(err.message);
       } finally {
+        inFlightWorks.delete(work.id);
         delete work._inFlight;
       }
     }
@@ -338,7 +350,7 @@
     const workRun = path.match(/^\/api\/works\/([^/]+)\/run$/);
     if (workRun && method === 'POST') {
       const w = state.works.find(x => x.id === decodeURIComponent(workRun[1]));
-      if (w && !w._inFlight) {
+      if (w && !inFlightWorks.has(w.id)) {
         void executeStageLive(w);
       }
       return jsonResp({ ok: true, running: true });
@@ -377,7 +389,7 @@
     if (advRunMatch && method === 'POST') {
       const w = state.works.find(x => x.id === decodeURIComponent(advRunMatch[1]));
       if (w) {
-        if (w._inFlight) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
+        if (inFlightWorks.has(w.id)) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
         const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
         if (w.module === 'needs') w.research_approved = true;
         if (body.user_choices) w.user_choices = body.user_choices;
@@ -393,7 +405,7 @@
     if (advMatch && method === 'POST') {
       const w = state.works.find(x => x.id === decodeURIComponent(advMatch[1]));
       if (w) {
-        if (w._inFlight) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
+        if (inFlightWorks.has(w.id)) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
         const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
         if (w.module === 'needs') w.research_approved = true;
         if (body.user_choices) w.user_choices = body.user_choices;
@@ -403,6 +415,25 @@
         if (body.run) void executeStageLive(w);
       }
       return jsonResp(w || { ok: true });
+    }
+
+    const frameSaveMatch = path.match(/^\/api\/works\/([^/]+)\/frames$/);
+    if (frameSaveMatch && method === 'POST') {
+      const w = state.works.find(x => x.id === decodeURIComponent(frameSaveMatch[1]));
+      if (!w) return jsonResp({ error: '未找到该作品任务' }, 404);
+      w.generated_frames = Array.isArray(w.generated_frames) ? w.generated_frames : [];
+      w.generated_frames.unshift({
+        id: 'frame-' + Date.now(),
+        dataUrl: body.dataUrl,
+        scene_name: body.scene_name || '',
+        model: body.model || '',
+        used_scene_image: Boolean(body.used_scene_image),
+        used_product_image: Boolean(body.used_product_image),
+        created_at: new Date().toISOString()
+      });
+      w.generated_frames = w.generated_frames.slice(0, 4);
+      saveState(true);
+      return jsonResp({ ok: true, frames: w.generated_frames });
     }
 
     const pfMatch = path.match(/^\/api\/works\/([^/]+)\/product-workflow$/);

@@ -826,6 +826,40 @@
   color: #1c4730;
 }
 
+.sx-frame-gen-box {
+  padding: 13px 14px;
+  border-radius: 10px;
+  border: 1px solid #cce0d1;
+  background: #f4faf6;
+}
+.sx-gen-frames {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.sx-gen-frame-item {
+  border: 1px solid #d4e3d7;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+  padding: 6px;
+}
+.sx-gen-frame-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 5px;
+}
+.sx-gen-frame-foot small {
+  font-size: 10px;
+  color: #5c6d5f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sx-work-title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sx-work-sub-line {
   display: flex;
