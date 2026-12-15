@@ -241,7 +241,14 @@ function classifyWork(w){
   reviewed:{label:'已复盘 · 标杆',cls:'reviewed',icon:'⭐'}
  }[group];
  const perfScore=snap?((snap.retention_3s||0)*2+(snap.blind_score_v0||0)):(group==='awaiting_data'?(sub==='prod_done'?50:35)+results.length:10+results.length);
- return {group,groupMeta,sub,subs,subLabel,snap,resultsCount:results.length,perfScore};
+ let stepDone=0, progressLabel='草稿 · 待开始';
+ if(group==='reviewed'){stepDone=4;progressLabel='已发布复盘 (4/4)';}
+ else if(sub==='prod_done'){stepDone=3;progressLabel='制作准备完成 (3/4)';}
+ else if(sub==='script_done'){stepDone=2;progressLabel='脚本已完成 (2/4)';}
+ else if(sub==='needs'){stepDone=1;progressLabel='需求调研中 (1/4)';}
+ else if(sub==='running'){stepDone=w.module==='production'?3:w.module==='script'?2:1;progressLabel=`${moduleName(w.module)}执行中 (${stepDone}/4)`;}
+ else{stepDone=0;progressLabel='草稿 · 待开始 (0/4)';}
+ return {group,groupMeta,sub,subs,subLabel,snap,resultsCount:results.length,perfScore,stepDone,progressLabel};
 }
 function workRow(w){
  const c=classifyWork(w);
@@ -250,7 +257,10 @@ function workRow(w){
  if(c.snap?.retention_3s!=null)metricPills.push(`<span class="sx-metric-pill ${c.snap.retention_3s>=35?'best':'warn'}">3s留存 ${esc(c.snap.retention_3s)}%</span>`);
  if(c.snap?.blind_score_v0!=null)metricPills.push(`<span class="sx-metric-pill ${c.snap.blind_score_v0>=80?'good':''}">盲评 ${esc(c.snap.blind_score_v0)}分</span>`);
  if(c.snap?.completion_rate!=null)metricPills.push(`<span class="sx-metric-pill">完播 ${esc(c.snap.completion_rate)}%</span>`);
- return `<div class="work-row sx-work-row" tabindex="0" role="button" data-work="${w.id}"><div class="work-icon">${icon(w.module==='review'||c.snap?'chart':'file')}</div><div class="work-info"><div class="sx-work-title-line"><strong>${esc(w.title)}</strong><span class="sx-group-tag ${c.groupMeta.cls}">${c.groupMeta.icon} ${esc(c.subLabel)}</span>${marketChip?`<span class="sx-market-mini">${esc(marketChip)}</span>`:''}</div><small>${esc(moduleName(w.module))} · v${w.revision} · ${c.resultsCount?`${c.resultsCount} 轮结果 · `:''}${when(w.updated_at)}</small></div>${metricPills.length?`<div class="sx-task-metrics">${metricPills.join('')}</div>`:''}${badge(w.status)}${icon('arrow')}</div>`;
+ const progDots=[1,2,3,4].map(n=>`<i class="${n<=c.stepDone?'on':''}"></i>`).join('');
+ const perfTag=c.group==='reviewed'?`<span class="sx-group-tag reviewed">⭐ ${esc(c.subLabel)}</span>`:'';
+ const rightBadge=c.group==='reviewed'&&w.status==='ready'?badge('ready','已复盘'):badge(w.status);
+ return `<div class="work-row sx-work-row" tabindex="0" role="button" data-work="${w.id}"><div class="work-icon">${icon(w.module==='review'||c.snap?'chart':'file')}</div><div class="work-info"><div class="sx-work-title-line"><strong>${esc(w.title)}</strong><span class="sx-group-tag ${c.groupMeta.cls}">${c.groupMeta.icon} ${esc(c.progressLabel)}</span>${perfTag}${marketChip?`<span class="sx-market-mini">${esc(marketChip)}</span>`:''}</div><div class="sx-work-sub-line"><span class="sx-mini-progress" title="流程进度：调研 → 脚本 → 制作 → 复盘">${progDots}</span><small>${esc(moduleName(w.module))} · v${w.revision} · ${c.resultsCount?`${c.resultsCount} 轮结果 · `:''}${when(w.updated_at)}</small>${metricPills.length?`<div class="sx-task-metrics">${metricPills.join('')}</div>`:''}</div></div>${rightBadge}${icon('arrow')}</div>`;
 }
 function card(c){return `<article class="attention-card"><h3>${icon('bell')} ${esc(c.title)}</h3><p>${esc(c.text)}</p><div class="card-actions">${c.state==='open'?c.options.map((o,i)=>`<button class="btn small ${i===0?'primary':''}" data-answer="${c.id}" data-choice="${i}">${esc(o)}</button>`).join(''):badge('muted',c.state==='decided'?'已回答，等待接续':'已处理')}</div>${c.workId?`<button class="small-link" data-work="${esc(c.workId)}">查看关联作品 →</button>`:''}</article>`;}
 function assetFileUrl(a){
