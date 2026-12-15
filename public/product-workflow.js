@@ -81,7 +81,58 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
     }
   }
 
+  let pendingImages = [];
+
+  function compressImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('读取图片失败'));
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        if (!file.type.startsWith('image/') || file.size <= 220 * 1024) {
+          return resolve({ name: file.name, base64: dataUrl.split(',')[1] || '', previewUrl: dataUrl });
+        }
+        const img = new Image();
+        img.onerror = () => resolve({ name: file.name, base64: dataUrl.split(',')[1] || '', previewUrl: dataUrl });
+        img.onload = () => {
+          const maxSide = 960;
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            const ratio = maxSide / Math.max(width, height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          const outUrl = canvas.toDataURL('image/jpeg', 0.82);
+          const outName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+          resolve({ name: outName, base64: outUrl.split(',')[1] || '', previewUrl: outUrl });
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderPendingPreviews() {
+    const wrap = document.querySelector('#flow-image-previews');
+    if (!wrap) return;
+    if (!pendingImages.length) {
+      wrap.innerHTML = '';
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    wrap.innerHTML = pendingImages.map((img, idx) =>
+      `<div class="sx-upload-thumb"><img src="${esc(img.previewUrl)}" alt="${esc(img.name)}"><span>${esc(img.name)}</span><button type="button" data-remove-pending-img="${idx}" aria-label="移除图片">×</button></div>`
+    ).join('');
+  }
+
   function intake() {
+    pendingImages = [];
     const materials = getState().assets.filter(asset => ['product', 'evidence', 'media'].includes(asset.category) &&
       !['rejected', 'superseded', 'disabled'].includes(asset.use_status));
     modal('新建产品', `<form id="product-flow-form" data-flow-kind="create">
@@ -110,12 +161,26 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
           </select>
         </div>
       </div>
-      ${field('补充背景、卖点或已知情况（选填）', 'brief', '', 4000, false)}
+      <div class="field">
+        <label for="flow-product-images">📷 上传产品图 / 参考图（选填 · 推荐）</label>
+        <label class="sx-upload-drop" for="flow-product-images">
+          <strong>点击选择产品图（支持多张 PNG / JPG / WebP）</strong>
+          <small>只有产品图也没关系：上传后会自动入库并显示在右侧「后续做视频区」，直接作为图生视频的产品参考图</small>
+          <input id="flow-product-images" type="file" accept="image/*" multiple hidden>
+        </label>
+        <div id="flow-image-previews" class="sx-upload-grid" hidden></div>
+      </div>
+      <div class="field"><label for="flow-brief">补充背景、卖点或已知情况（选填）</label>
+        <textarea rows="2" id="flow-brief" name="brief" maxlength="4000" placeholder="例如：主打单手快拆 / 价格 $29.9 / 目标人群怕松动掉落。如果只有产品图，这里留空也可以，AI 会先联网帮你调研该国真实人群与痛点。"></textarea>
+      </div>
       <div class="field"><label for="flow-duration">成片时长上限（秒）</label>
         <input id="flow-duration" type="number" name="duration" min="4" max="60" value="15" required></div>
-      ${materials.length ? `<div class="field"><label for="flow-assets">已有商品或买家资料（选填）</label>
-        <select name="asset_ids" id="flow-assets" multiple size="4">${materials.map(asset =>
-          `<option value="${esc(asset.id)}">${esc(asset.title)}</option>`).join('')}</select></div>` : ''}
+      ${materials.length ? `<details class="sx-fold" style="margin-bottom:14px"><summary><span>📁 从素材库复用已有资料（选填 · 首次新建可跳过）</span><small>共 ${materials.length} 份已入库</small></summary>
+        <div class="sx-fold-body">
+          <p class="hint" style="margin:0 0 10px">💡 这里的资料来自左侧「素材库」。如果你之前已导入过该商品的实拍图、竞品链接或买家评论截图，可勾选直接关联；<strong>第一次新建产品只需上传上面的产品图即可，不用管这里。</strong></p>
+          <div class="asset-picker">${materials.map(asset =>
+            `<label><input type="checkbox" name="asset_ids" value="${esc(asset.id)}">${esc(asset.title)}</label>`).join('')}</div>
+        </div></details>` : ''}
       ${submit('创建并开始需求研究')}</form>`);
   }
 
@@ -124,7 +189,33 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
        <input type="hidden" name="revision" value="${esc(state.revision)}">${fields}${submit(label)}
      </form>`);
 
+  document.addEventListener('change', async event => {
+    if (event.target.id !== 'flow-product-images') return;
+    const files = Array.from(event.target.files || []).filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    for (const file of files.slice(0, 6)) {
+      if (file.size > 8 * 1024 * 1024) {
+        toast(`「${file.name}」超过 8MB，已跳过`);
+        continue;
+      }
+      try {
+        const item = await compressImageToBase64(file);
+        pendingImages.push(item);
+      } catch (err) {
+        toast(err.message || '图片处理失败');
+      }
+    }
+    event.target.value = '';
+    renderPendingPreviews();
+  });
+
   document.addEventListener('click', async event => {
+    const rmBtn = event.target.closest('[data-remove-pending-img]');
+    if (rmBtn) {
+      pendingImages.splice(Number(rmBtn.dataset.removePendingImg), 1);
+      renderPendingPreviews();
+      return;
+    }
     const trigger = event.target.closest('button');
     if (!trigger) return;
     if (trigger.hasAttribute('data-new-product')) return intake();
@@ -169,12 +260,31 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
       if (flowKind === 'create') {
         const market = String(data.get('market') || '美国 (US)');
         const platform = String(data.get('platform') || 'TikTok');
+        const title = String(data.get('title') || '').trim();
         const langMap = { '中国大陆 (CN)': 'zh-CN', '日本 (JP)': 'ja-JP', '韩国 (KR)': 'ko-KR' };
+        const uploadedIds = [];
+        for (let i = 0; i < pendingImages.length; i++) {
+          const img = pendingImages[i];
+          const res = await api('/upload', 'POST', {
+            title: `${title || '产品'} · 参考图 ${i + 1}`,
+            category: 'product',
+            origin: 'original_photo',
+            market,
+            tags: ['产品图', '视频生成参考'],
+            note: '新建产品时上传的产品参考图（供后续图生视频参考）',
+            name: img.name,
+            base64: img.base64
+          });
+          const newId = res?.id || res?.asset?.id;
+          if (newId) uploadedIds.push(newId);
+        }
+        pendingImages = [];
+        const assetIds = [...new Set([...uploadedIds, ...data.getAll('asset_ids')])];
         const work = await api('/works', 'POST', {
-          product_workflow: true, run: true, title: data.get('title'), brief: data.get('brief'),
+          product_workflow: true, run: true, title, brief: data.get('brief'),
           market, platform,
           creative_requirements: { max_duration_seconds: Number(data.get('duration')), language: langMap[market] || 'en-US', max_wpm: 180 },
-          asset_ids: data.getAll('asset_ids')
+          asset_ids: assetIds
         });
         close();
         return await openWork(work.id);
