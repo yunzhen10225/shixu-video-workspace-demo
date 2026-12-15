@@ -205,6 +205,7 @@
 
     async function executeStageLive(work) {
       if (work._inFlight) return;
+      const runModule = work.module;
       work._inFlight = true;
       work.status = 'running';
       work.updated_at = new Date().toISOString();
@@ -225,7 +226,7 @@
         state.results.unshift({
           id: 'res-live-' + Date.now(),
           workId: work.id,
-          module: work.module,
+          module: runModule,
           revision: work.revision,
           status: 'ready',
           summary: data.summary,
@@ -238,7 +239,8 @@
         });
         state.activity.unshift({ type: 'work.result', created_at: new Date().toISOString() });
         saveState(true);
-        toast(`「${work.title}」本轮真实 AI 执行完成（${(data.latency_ms / 1000).toFixed(1)}s）`);
+        const latencyLabel = Number.isFinite(Number(data.latency_ms)) ? `（${(Number(data.latency_ms) / 1000).toFixed(1)}s）` : '';
+        toast(`「${work.title}」本轮真实 AI 执行完成${latencyLabel}`);
       } catch (err) {
         if (work.status === 'cancelled') return;
         work.status = 'ready';
@@ -246,7 +248,7 @@
         state.results.unshift({
           id: 'res-err-' + Date.now(),
           workId: work.id,
-          module: work.module,
+          module: runModule,
           revision: work.revision || 1,
           status: 'ready',
           summary: '本轮云端 AI 未完成（请检查 Vercel GEMINI_API_KEY 配置）',
@@ -373,8 +375,9 @@
 
     const advRunMatch = path.match(/^\/api\/works\/([^/]+)\/advance-and-run$/);
     if (advRunMatch && method === 'POST') {
-      const w = state.works.find(x => x.id === advRunMatch[1]);
+      const w = state.works.find(x => x.id === decodeURIComponent(advRunMatch[1]));
       if (w) {
+        if (w._inFlight) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
         const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
         if (w.module === 'needs') w.research_approved = true;
         if (next) w.module = next;
@@ -387,8 +390,9 @@
 
     const advMatch = path.match(/^\/api\/works\/([^/]+)\/advance$/);
     if (advMatch && method === 'POST') {
-      const w = state.works.find(x => x.id === advMatch[1]);
+      const w = state.works.find(x => x.id === decodeURIComponent(advMatch[1]));
       if (w) {
+        if (w._inFlight) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
         const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
         if (w.module === 'needs') w.research_approved = true;
         if (next) w.module = next;
@@ -1035,14 +1039,15 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
   }
 
   function showImageLightbox(src, title = '目标国家实景底图', sourceUrl = '') {
-    if (!src) return;
-    const safeSrc = escHtml(src);
+    const rawSrc = String(src || '').trim();
+    if (!/^(https?:\/\/|\/|data:image\/)/i.test(rawSrc)) return;
+    const safeSrc = escHtml(rawSrc);
     const safeUrl = /^https?:\/\//i.test(String(sourceUrl || '')) ? escHtml(sourceUrl) : '';
     showDemoModal(`🖼 ${escHtml(title)}`, `
       <div class="sx-lightbox-wrap">
         <img class="sx-lightbox-img" src="${safeSrc}" alt="${escHtml(title)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'note',textContent:'外部实景原图暂不可直接预览（可能受源站防盗链限制），可点击下方按钮在新标签页查看原图来源。'}))">
         <div class="sx-lightbox-foot">
-          <span class="hint">可直接右键另存或作为 Seedream / Seedance 垫图参考</span>
+          <span class="hint">可直接右键另存，直接作为图生视频实景底图使用</span>
           ${safeUrl ? `<a class="btn small" href="${safeUrl}" target="_blank" rel="noopener noreferrer">打开原图来源 ↗</a>` : ''}
         </div>
       </div>

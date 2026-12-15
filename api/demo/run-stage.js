@@ -617,8 +617,8 @@ function renderMarkdownReport(structured, rawText, groundedSources) {
     }
     if (scenes.length) {
       lines.push(
-        `## 2. 目标国家真实视觉场景（生图与分镜置景依据）`,
-        ...scenes.map((sc, i) => `${i + 1}. **${sc.scene_name}**：${sc.usage_context}｜环境细节：${sc.visual_details}${sc.scene_prompt_en ? `｜Seedream底图Prompt：${sc.scene_prompt_en}` : ''}`),
+        `## 2. 目标国家真实视觉场景（实景底图与分镜置景依据）`,
+        ...scenes.map((sc, i) => `${i + 1}. **${sc.scene_name}**：${sc.usage_context}｜环境细节：${sc.visual_details}`),
         ''
       );
     }
