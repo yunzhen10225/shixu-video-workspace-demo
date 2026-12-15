@@ -741,6 +741,87 @@
   margin: 8px 0 6px;
 }
 
+/* Interactive 3-Step Decision Selectors in Needs Stage */
+.sx-choice-guide {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #edf5ef;
+  border: 1px solid #c3dec9;
+  font-size: 12px;
+  color: #19472e;
+}
+.sx-choice-guide span {
+  background: #ffffff;
+  border: 1px solid #cfe3d4;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+.sx-choice-subhead {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #1d4430;
+}
+.sx-sab-card.sx-pickable {
+  text-align: left;
+  cursor: pointer;
+  border: 1.5px solid #dce4d6;
+  background: #ffffff;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  font: inherit;
+}
+.sx-sab-card.sx-pickable:hover { border-color: #6b9e7c; background: #f8fcf9; }
+.sx-sab-card.sx-pickable.selected {
+  border-color: #246340;
+  background: #eef7f1;
+  box-shadow: 0 2px 10px rgba(36, 99, 64, 0.1);
+}
+.sx-pick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.sx-pick-badge {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eff2ec;
+  color: #647364;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sx-pick-badge.on { background: #246340; color: #ffffff; }
+.sx-pain-card.sx-pickable-card.selected,
+.sx-video-scene-card.selected {
+  border-color: #2c6e49;
+  background: #f5fbf7;
+  box-shadow: 0 2px 10px rgba(36, 99, 64, 0.08);
+}
+.sx-pain-card.sx-pickable-card.unselected {
+  opacity: 0.68;
+}
+.sx-pain-foot.sx-pain-foot-between {
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sx-locked-summary {
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #f2f7f3;
+  border: 1px solid #cce0d1;
+  font-size: 12px;
+  color: #1c4730;
+}
+
 .sx-work-title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sx-work-sub-line {
   display: flex;

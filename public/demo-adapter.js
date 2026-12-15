@@ -380,6 +380,7 @@
         if (w._inFlight) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
         const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
         if (w.module === 'needs') w.research_approved = true;
+        if (body.user_choices) w.user_choices = body.user_choices;
         if (next) w.module = next;
         w.updated_at = new Date().toISOString();
         saveState();
@@ -395,6 +396,7 @@
         if (w._inFlight) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
         const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
         if (w.module === 'needs') w.research_approved = true;
+        if (body.user_choices) w.user_choices = body.user_choices;
         if (next) w.module = next;
         w.updated_at = new Date().toISOString();
         saveState();

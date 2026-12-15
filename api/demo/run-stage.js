@@ -901,6 +901,20 @@ async function fetchSandbaseRedditPosts({ apiKey, productTitle, market }) {
 }
 
   const routePlan = resolveResearchChannels({ productTitle: work.title || '', market, platform });
+  const uc = work.user_choices && typeof work.user_choices === 'object' ? work.user_choices : null;
+  const userChoiceBlock = uc && ['script', 'production'].includes(moduleId)
+    ? [
+        '\n【用户拍板锁定的本条视频方向（最高优先级，必须 100% 严格按此执行，不得擅自偏离）】',
+        uc.tier_label ? `- 锁定目标人群分层：${uc.tier_label}${uc.tier_desc ? `（${uc.tier_desc}）` : ''}` : '',
+        Array.isArray(uc.selected_pains) && uc.selected_pains.length
+          ? `- 锁定本条重点痛点（仅围绕以下痛点展开，不要贪多塞入未勾选的痛点）：\n` +
+            uc.selected_pains.map((p, i) => `  ${i + 1}. ${p.tag}：${p.summary_zh}${p.quote_original ? `（原话参考：${p.quote_original}）` : ''}`).join('\n')
+          : '',
+        uc.selected_scene?.scene_name
+          ? `- 锁定主实景底图场景（所有核心镜头必须落在此真实场景中）：${uc.selected_scene.scene_name}｜使用需求：${uc.selected_scene.usage_context || '—'}｜环境细节：${uc.selected_scene.visual_details || '—'}`
+          : ''
+      ].filter(Boolean).join('\n')
+    : '';
   const userPrompt = [
     `当前任务名称：${work.title || '未命名新品'}`,
     `自动识别产品品类：${routePlan.category}`,
@@ -911,6 +925,7 @@ async function fetchSandbaseRedditPosts({ apiKey, productTitle, market }) {
     `目标与补充说明：${work.brief || `面向${market}的${platform}平台，优先从「${routePlan.channels.join(' / ')}」挖掘真实买家痛点、人群特征与本土视觉场景。`}`,
     `硬约束：最长时长 ${durationSeconds} 秒 | 口播/文案目标语言 ${lang}（需符合${market}本土表达与${platform}平台生态） | 语速上限 ${reqs.max_wpm || 180} 词/分`,
     useSearch ? `联网要求：请优先围绕路由阵地（${routePlan.channels.join(' / ')}）调用 Google Search 检索真实买家差评、痛点讨论与反证，再按约定 JSON 格式输出。` : '',
+    userChoiceBlock,
     prevText
   ].filter(Boolean).join('\n');
 
