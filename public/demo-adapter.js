@@ -417,6 +417,22 @@
       return jsonResp(w || { ok: true });
     }
 
+    const adoptHookMatch = path.match(/^\/api\/works\/([^/]+)\/adopt-hook$/);
+    if (adoptHookMatch && method === 'POST') {
+      const wid = decodeURIComponent(adoptHookMatch[1]);
+      const r = (state.results || []).find(x => x.id === body.result_id && x.workId === wid) || (state.results || []).find(x => x.workId === wid && x.structured?.kind === 'script');
+      if (!r?.structured) return jsonResp({ error: '未找到对应脚本结果' }, 404);
+      const hook = String(body.hook_line || '').trim();
+      if (!hook) return jsonResp({ error: '开头不能为空' }, 400);
+      r.structured.hook_line = hook;
+      const shots = Array.isArray(r.structured.shots) ? r.structured.shots : [];
+      const firstVoIdx = shots.findIndex(sh => String(sh?.voiceover || '').trim());
+      const targetIdx = firstVoIdx >= 0 ? firstVoIdx : 0;
+      if (shots[targetIdx]) shots[targetIdx].voiceover = hook;
+      saveState(true);
+      return jsonResp({ ok: true });
+    }
+
     const frameSaveMatch = path.match(/^\/api\/works\/([^/]+)\/frames$/);
     if (frameSaveMatch && method === 'POST') {
       const w = state.works.find(x => x.id === decodeURIComponent(frameSaveMatch[1]));
