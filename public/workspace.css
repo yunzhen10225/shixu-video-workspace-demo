@@ -10,6 +10,26 @@ button,summary,.asset{touch-action:manipulation}
 .page h1{font-size:27px;line-height:1.35;letter-spacing:-.5px}
 .page h2,dialog h2{font-size:17px;line-height:1.5}
 .page h3,dialog h3{font-size:15px}
+.trace{display:grid;gap:18px;overflow-wrap:anywhere}
+.trace header{background:var(--hover);padding:17px 19px;border-radius:13px}
+.trace header h3{font-size:17px}
+.trace :is(p,details){margin:6px 0;line-height:1.75}
+.trace header .actions{margin-top:12px}
+.trace .trace-bar,.trace .trace-meta{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.trace ol{list-style:none;margin:0 0 0 6px;padding:0}
+.trace li{border-left:1px solid var(--line);padding:0 0 23px 22px;position:relative}
+.trace li::before{content:"";position:absolute;top:5px;left:-5px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--soft)}
+.trace li:last-child{border-color:transparent;padding-bottom:0}
+.trace li p{white-space:pre-line;color:var(--muted)}
+.trace .trace-meta{font-size:12px;margin-bottom:5px;color:var(--muted)}
+.trace summary{cursor:pointer;color:var(--accent);font-size:13px}
+.trace details[open]>p{padding:7px 12px;background:var(--soft);border-radius:8px}
+.trace-pair>section,.trace-pair>div{padding:10px 0}
+.trace-pair>section{border-top:1px solid var(--line)}
+.trace-pair small{display:block;line-height:1.7}
+.trace-pair>summary{cursor:pointer;font-weight:600}
+.trace-pair .small-link{vertical-align:middle}
+.mc-table [data-desk=trace]{display:flex}
 :where(.page,dialog) small,.hint{font-size:13px;color:var(--muted)}
 :where(.layout,dialog) :is(.btn,.btn.small){background:var(--card);color:var(--ink);border:1px solid var(--line);padding:9px 16px;font-size:14px;min-height:41px;border-radius:9px;line-height:1.45;font-weight:500;white-space:normal}
 .btn.small,.desk-actions .btn{min-height:36px;font-size:13px;padding:7px 12px}

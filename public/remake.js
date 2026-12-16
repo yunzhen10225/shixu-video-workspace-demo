@@ -87,7 +87,7 @@ const markup=`<div class="page-title"><div><h1>拆解与复刻</h1><p id="rm-wor
   </section>
 </div>`;
 
-export function createRemake({esc,assets,assetFileUrl,workForm}){
+export function createRemake({esc,assets,assetFileUrl,workForm,onRecord}){
   const root=document.createElement('div');
   root.className='rm';
   root.innerHTML=markup;
@@ -320,12 +320,19 @@ export function createRemake({esc,assets,assetFileUrl,workForm}){
     for(const el of all('.rm-plan :is(input,select,textarea,button),.rm-source :is(input,button,select),#rm-text'))el.disabled=flag;
     update();
   }
+  function rememberPlan(title,plan,note){
+    if(work?.id)onRecord?.({work_id:work.id,title,note,
+      detail:[source?.name,plan.start+'–'+plan.end+' 秒',plan.goal].filter(Boolean).join(' · ')});
+  }
   $('local').onclick=()=>{
     video.pause();
     sending=true;
     busy(true);
-    const notify=(msg,error,pending)=>{status(msg,error,pending);if(!pending)busy(false)};
-    try{sendToDesktop({video:source,...refs},getPlan(),notify)}
+    const plan=getPlan();
+    const notify=(msg,error,pending)=>{status(msg,error,pending);if(!pending){
+      busy(false);rememberPlan(error?'本机交接未完成':'本机交接回执',plan,msg);
+    }};
+    try{sendToDesktop({video:source,...refs},plan,notify)}
     catch(error){notify(error.message,true)}
   };
   $('export').onclick=async()=>{
@@ -345,6 +352,7 @@ export function createRemake({esc,assets,assetFileUrl,workForm}){
       link.href=URL.createObjectURL(zip);
       link.download=`拾序-Hypit-${plan.start}-${plan.end}s.zip`;
       link.click();
+      rememberPlan('导出 Hypit 工程',plan,'已请求下载，尚未核片。');
       setTimeout(()=>URL.revokeObjectURL(link.href),60000);
       status('工程包已生成。解压后先核对无声选段，再用 Hypit 打开 video.svrun。');
     }catch(error){status(error.message,true)}

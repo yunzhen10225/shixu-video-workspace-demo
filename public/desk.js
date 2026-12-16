@@ -1,5 +1,6 @@
 import {methods,coverage,videoIndex} from './methods.js';
-import {tiers,kinds,active,matched,checks,chooseMethods,experiments} from './flow.js';
+import {tiers,kinds,active,matched,checks,chooseMethods,experiments,pairText,reviewSnapshot} from './flow.js';
+import {processDialog,comparisons,clock} from './process-view.js';
 let ctx;
 const h=x=>ctx.esc(String(x??''));
 const button=(action,label,id='',primary=false,data='')=>`<button type="button" class="btn small ${primary?'primary':''}" data-desk="${action}" data-owner="${h(id)}" ${data}>${h(label)}</button>`;
@@ -25,20 +26,27 @@ function methodLibrary(){
 }
 function showBank(){
   const items=ctx.getState().materials||[];
-  ctx.modal('可复用素材与标准',`<section class="desk">${button('collect','添加一份素材','',true)}${Object.entries({...kinds,lesson:'人工确认的标准'}).map(([id,t])=>`<details ${items.some(m=>m.kind===id)?'open':''}><summary>${t} · ${items.filter(m=>m.kind===id).length}</summary>${items.filter(m=>m.kind===id).map(m=>`<article class="method-row"><span><strong>${h(m.title)}</strong><br>${h(m.text)}<small>适用 · ${h(m.when)} ${m.exception?' / 例外 · '+h(m.exception):''}<br>来源 · ${h(m.source)}</small></span></article>`).join('')}</details>`).join('')}</section>`);
+  const label=m=>m.evidence==='comparison'?'复测观察 · '+m.verdict:m.evidence==='hypothesis'?'待复测':'既有记录';
+  ctx.modal('素材与经验',`<section class="desk">${button('collect','添加一份素材','',true)}
+    ${Object.entries({...kinds,lesson:'经验记录'}).map(([id,t])=>`<details ${items.some(m=>m.kind===id)?'open':''}><summary>${t} · ${items.filter(m=>m.kind===id).length}</summary>
+    ${items.filter(m=>m.kind===id).map(m=>`<article class="method-row"><span>
+      <strong>${h(m.title)}</strong> ${id==='lesson'?`<small>${h(label(m))}</small>`:''}
+      ${m.observed?`<p>${h(m.observed)}</p>`:''}
+      <p>${h(m.text)}</p><small>适用 · ${h(m.when)} ${m.exception?' / 反例与其他解释 · '+h(m.exception):''}<br>来源 · ${h(m.source)}</small>
+      ${ctx.getState().works.some(w=>w.id===m.work_id)?button('trace','回看原作过程',m.work_id):''}</span></article>`).join('')}</details>`).join('')}</section>`);
 }
 function collection(w,idx,lesson=false){
   const r=w&&active(ctx.getState(),w,lesson?'review':'breakdown');
   const entry=(lesson?r?.structured?.lesson:r?.structured?.components?.[idx])||{};
-  ctx.modal(lesson?'核实后保存为标准':'收藏素材',form('collect',w?.id||'',`
+  ctx.modal(lesson?'记下待复测的做法':'收藏素材',form('collect',w?.id||'',`
     <input type="hidden" name="result_id" value="${h(r?.id)}">
     ${lesson?'<input type="hidden" name="kind" value="lesson">':select('kind','类型',kinds,entry.kind)}
     ${field('title','名称',entry.title||'','如离开营地前的最后一步',true)}
-    ${field('text',lesson?'可复用的做法':'内容',entry.text,'保留动作和情绪，不照搬商品参数',true,true)}
+    ${field('text',lesson?'下次要验证的做法':'内容',entry.text,'保留动作和情绪，不照搬商品参数',true,true)}
     ${field('when','在什么情况下使用',entry.when,'',true)}
-    ${field('source',lesson?'支持这条判断的原片或复测记录':'来源和位置',lesson?'':r?w.title+' v'+r.revision:'','写清视频与时间点，或记录出处',true)}
+    ${field('source',lesson?'原片时间点或观察出处':'来源和位置',lesson?'':r?w.title+' v'+r.revision:'','写清视频与时间点，或记录出处',true)}
     ${lesson?field('exception','反例或不适用情况','','',true):''}
-    <p class="hint">只保存在当前浏览器。选入具体方向后，生成时才会使用。</p>`,lesson?'我已核实，保存标准':'收藏'));
+    <p class="hint">只保存在当前浏览器。选入具体方向后，生成时才会使用。</p>`,lesson?'保存为待复测':'收藏'));
 }
 export function versionSelect(rid){
   const state=ctx.getState();
@@ -55,7 +63,8 @@ function direction(w,action,fromSelection){
   if(branch) Object.assign(s,{pain:'',priority:'',sources:'',scene:'',feedback:'',metric:'',decision:'待补证',methodIds:[]});
   if(action==='research'){
     s.pain=prior.pain||'';
-    s.feedback=prior.reviewNotes||'';
+    const note=(state.process_events||[]).filter(e=>e.work_id===w.id&&e.kind==='observation'&&e.result_id===active(state,w,'script')?.id).at(-1);
+    s.feedback=[prior.reviewNotes,note?.notes.join('\n')].filter(Boolean).join('\n');
     s.scene=prior.scene||'';
   }
   const suggested=chooseMethods({...w,strategy:s},'script');
@@ -78,7 +87,7 @@ function direction(w,action,fromSelection){
     <details><summary>选用方法卡（最多 5 张）</summary>
       <input type="search" placeholder="搜索方法或编号" data-filter-method aria-label="搜索方法">
       <div class="method-pick">${ordered.map(m=>methodCard(m,s.methodIds||[])).join('')}</div></details>
-    ${bank.length?`<details><summary>复用其他作品的素材与标准</summary>${bank.map(m=>`<label class="method-row"><input type="checkbox" name="materialIds" value="${h(m.id)}" ${selected.includes(m.id)?'checked':''}><span>${h(kinds[m.kind]||'标准')} · ${h(m.title)}<small>${h(m.text)} · ${h(m.when)} ${h(m.exception)}</small></span></label>`).join('')}</details>`:''}
+    ${bank.length?`<details><summary>复用其他作品的素材与经验</summary>${bank.map(m=>`<label class="method-row"><input type="checkbox" name="materialIds" value="${h(m.id)}" ${selected.includes(m.id)?'checked':''}><span>${h(kinds[m.kind]||(m.evidence==='comparison'?'复测观察 · '+m.verdict:'待复测'))} · ${h(m.title)}<small>${h(m.text)} · ${h(m.when)} ${h(m.exception)} ${h(m.observed)}</small></span></label>`).join('')}</details>`:''}
     <p class="hint">运行时将向 AI 提交填写的资料和所选参考文字。仅使用可公开的内容。</p>`;
   ctx.modal((branch?'另开方向':'确认购买方向')+' · 第 '+round+' 轮',form(branch?'branch':'plan',w.id,body,'保存方向',branch?'':'<button type="submit" class="btn" value="generate">保存并写脚本</button>'));
   const f=document.querySelector('#dialog form');
@@ -89,12 +98,45 @@ function direction(w,action,fromSelection){
 function revise(w,hook){
   const r=active(ctx.getState(),w,'script'), sc=r.structured;
   const content=hook?field('hook','新首句','','只替换首镜口播，正文、画面和时间保持不变',true):field('seconds','总秒数',sc.duration_seconds,'',true)+sc.shots.map((sh,i)=>`<fieldset><legend>${h(sh.id||i+1)}</legend>${field('time_range'+i,'起止时间',sh.time_range,'0–3s',true)}${field('visual'+i,'画面',sh.visual,'',true,true)}${field('voiceover'+i,'口播',sh.voiceover,'可留空',false,true)}${field('visible_result'+i,'可见结果',sh.visible_result)}${field('sfx'+i,'音效与现场声',sh.sfx,'无音效可留空')}</fieldset>`).join('');
-  ctx.modal(hook?'只换前三秒':'修改分镜',form(hook?'hook':'edit',w.id,`<input type="hidden" name="result_id" value="${h(r.id)}">${content}<p class="hint">保留 v${r.revision}。保存后按新版本重新检查，原制作单留在历史中。</p>`,'另存为新版本'));
+  ctx.modal(hook?'只换前三秒':'修改分镜',form(hook?'hook':'edit',w.id,`<input type="hidden" name="result_id" value="${h(r.id)}">${content}${field('reason','想验证什么','','可留空，例如先说收纳难题，观众会不会更愿意点商品？')}${hook?field('metric','观察指标',w.strategy?.metric||'','如同来源 72 小时商品点击率')+field('alternative','还可能受什么影响','','如受众或投放时段不同'):''}<p class="hint">保留 v${r.revision}。保存后按新版本重新检查，原制作单留在历史中。</p>`,'另存为新版本'));
+}
+function chooseSnapshot(w,optional){
+  const state=ctx.getState(),r=active(state,w,'script'),rows=matched(state,w,r);
+  if(!rows.length)return '<p class="hint">没有这版的发布数据，可以先记录观察。</p>';
+  return select('snapshot_id','引用哪条快照',{'':optional?'不关联发布数据':'只核对执行，不引用数据',...Object.fromEntries(rows.map(s=>[s.id,
+    [s.video_id,s.account,s.traffic_source,clock(s.captured_at),s.window_hours==null?'时窗未知':Math.floor(s.window_hours*10)/10+' 小时'].filter(Boolean).join(' · ')]))},reviewSnapshot(state,w,r)?.id||'');
+}
+function observe(w){
+  const r=active(ctx.getState(),w,'script');
+  ctx.modal('记下观察与下一步',form('observe',w.id,`<input type="hidden" name="result_id" value="${h(r?.id)}">
+    ${chooseSnapshot(w,true)}
+    ${field('fact','看到了什么','','只写实际发生的事',true,true)}
+    ${field('source','依据在哪里','','原片秒数、评论原话或后台记录',true)}
+    ${field('hypothesis','可能的解释','','没把握可留空')}
+    ${field('alternative','还有什么可能','','例如投放、人群或执行差异')}
+    ${field('next','下一步只做什么，怎么判断','','例如保持画面和正文，只改首句，72 小时后核对商品点击率',true,true)}
+    <p class="hint">保存到本作品。回查需求时可带入这条记录，不会自动改稿。</p>`,'保存观察'));
+}
+function study(w,side){
+  const group=experiments(ctx.getState(),w,'opening-tests')[0];
+  const c=group?.comparisons[side];
+  if(c?.status!=='matched_window')throw Error('请先核对两版发布数据。');
+  const other=group.variants[side];
+  const plan=ctx.getState().process_events?.find(e=>e.work_id===w.id&&e.output_id===other.result_id&&e.hypothesis);
+  ctx.modal('记录复测判断',form('study',w.id,`<input type="hidden" name="result_id" value="${h(other.result_id)}"><input type="hidden" name="side" value="${h(side)}"><input type="hidden" name="pair" value="${h(c.snapshot_ids.join('/'))}">
+    <p>${h(pairText(c))}</p><p class="hint">${h(c.reason)}</p>
+    ${field('title','复测名称',w.title.slice(0,34)+' · '+group.variants.A.version_code+' 对 '+other.version_code,'',true)}
+    <p>${plan?'改稿时的想法 · '+h(plan.hypothesis)+(plan.metric?' · '+h(plan.metric):''):'未记录改稿预期，只保留实际差异。'}</p>
+    ${select('verdict','人工判断',{'无法判断':'无法判断',...(plan&&{'与预期一致':'与预期一致','与预期相反':'与预期相反'})},'无法判断')}
+    ${field('source','核片依据','','两条视频哪个时间点有差异，是否按脚本执行',true,true)}
+    ${field('exception','还有哪些解释或反例','','例如两条视频发布时段不同',true)}
+    ${field('when','适用范围','','写明产品、受众和场景',true)}
+    ${field('text','下一轮怎么验证','','固定什么，只改什么，观察什么',true,true)}`,'保存到素材与经验'));
 }
 function feedback(w){
-  const state=ctx.getState(),r=active(state,w,'script'),snap=matched(state,w,r)[0],e=w.strategy?.reviewEvidence||{};
+  const state=ctx.getState(),r=active(state,w,'script'),e=w.strategy?.reviewEvidence||{};
   ctx.modal('按版本复盘',form('feedback',w.id,`<input type="hidden" name="result_id" value="${h(r.id)}">
-  <p>v${r.revision} · ${h(snap?snap.video_id:'还没有发布快照，可以先核查拍摄执行。')}</p>
+  <p>脚本 v${r.revision} · ${h(w.title)}</p>${chooseSnapshot(w,false)}
   ${field('footage','先核原片 · 哪一秒与脚本有差异',e.footage,'记录动作、语气、镜头和还原情况',false,true)}
   ${field('feedback','再看内容 · 评论、顾虑与下一轮假设',w.strategy?.reviewNotes,'没有证据时留空',false,true)}
   ${field('channels','流量与订单来源',e.channels,'分开自然推荐、广告与商品卡',false,true)}
@@ -108,15 +150,7 @@ function preflight(state,w,module){
    ${m?`<p>${m.seconds} 秒 · ${m.words} ${m.wpm==null?'字词，需试读':`词 · 每分钟 ${m.wpm} 词，上限 ${m.limit} 词`}</p>`:''}
    ${errors.length?listItems(errors):''}${warnings.length?`<details><summary>${warnings.length} 项拍摄提醒</summary>${listItems(warnings)}</details>`:''}</div>`;
 }
-function comparison(state,w) {
-  const group=experiments(state,w,'opening-tests')[0];
-  if(!group)return '';
-  const rows=Object.values(group.variants);
-  const ss=rows.map(row=>row.snapshots[0]);
-  const same=ss.every(x=>x?.window_hours>=72 && x.account && x.account===ss[0].account && x.traffic_source && x.traffic_source!=='未知'&& x.traffic_source===ss[0].traffic_source && Math.abs(x.window_hours-ss[0].window_hours)<1 && x.views>0 && x.product_clicks!=null);
-  return `<details open><summary>只换首句 · ${rows.length} 版</summary>${rows.map((v,i)=>`<p><strong>${h(v.version_code)}</strong> ${h(v.opening_segment)}<br><small>${ss[i]?h(ss[i].video_id)+' · 点击 '+h(ss[i].product_clicks??'未知')+' / 播放 '+h(ss[i].views??'未知')+(same?' · 点击率 '+(100*ss[i].product_clicks/ss[i].views).toFixed(2)+'%':''):'未绑定数据'}</small></p>`).join('')}
-  <small>${same?'仅供观察。自然发布差异不能直接归因于首句。':'需同账号、同来源、满 72 小时且窗口相差不足 1 小时，补齐播放和商品点击后对照。'}</small></details>`;
-}
+
 export function renderDesk(state,w,module,r){
   const s=w.strategy||{},script=active(state,w,'script'),structured=script?.structured?.shots?.length;
   const siblings=state.works.filter(x=>x.id!==w.id&&(x.product_id||x.id)===(w.product_id||w.id));
@@ -140,15 +174,26 @@ export function renderDesk(state,w,module,r){
     ${r?.inherited_from?'<p class="hint">沿用了同一商品的调研资料。当前方向与证据单独确认。</p>':''}
     ${r?.grounding_warning?`<p class="desk-error">${h(r.grounding_warning)}</p>`:''}
     ${r?.structured&&['script','production'].includes(module)?preflight(state,w,module):''}
-    ${module==='script'?comparison(state,w):''}
+    ${['script','review'].includes(module)?comparisons(state,w,h):''}
     ${module==='review'&&rev?.next_action?`<p>建议下一步 · ${h(({research:'回查需求',script:'修改脚本',pause:'暂停并补证'})[rev.next_action]||'核对依据')}</p>`:''}
-    ${module==='review'&&rev?`<div class="desk-actions">${button('research','第 2 轮 · 回查需求',w.id)}${button('expand','第 3 轮 · 扩人群',w.id)}${rev.lesson?.text&&r.strategy?.reviewEvidence?.footage?button('lesson','审核候选标准',w.id):''}</div>${rev.lesson?.text?`<p>候选做法 · ${h(rev.lesson.text)}</p>`:''}`:''}
+    ${module==='review'&&rev?`<div class="desk-actions">${button('research','第 2 轮 · 回查需求',w.id)}${button('expand','第 3 轮 · 扩人群',w.id)}${rev.lesson?.text&&r.strategy?.reviewEvidence?.footage?button('lesson','记为待复测',w.id):''}</div>${rev.lesson?.text?`<p>待验证的做法 · ${h(rev.lesson.text)}</p>`:''}`:''}
     ${module==='breakdown'&&Array.isArray(rev?.components)?rev.components.map((x,i)=>`<div class="method-row"><span><strong>${h(kinds[x.kind])} · ${h(x.title)}</strong><br>${h(x.text)}</span>${button('component','收藏',w.id,false,'data-index="'+i+'"')}</div>`).join(''):''}
-    <details><summary>${attached.length?(r?.mode==='manual'?'原稿使用的方法':'本轮提供给 AI 的方法'):'建议参考'} · ${refs.length} 张</summary>${refs.map(m=>methodCard(m)).join('')}<div class="desk-actions">${button('methods','全部方法')}${button('bank','素材与标准')}</div></details>
+    <details><summary>${attached.length?(r?.mode==='manual'?'原稿使用的方法':'本轮提供给 AI 的方法'):'建议参考'} · ${refs.length} 张</summary>${refs.map(m=>methodCard(m)).join('')}<div class="desk-actions">${button('methods','全部方法')}${button('bank','素材与经验')}</div></details>
   </section>`;
 }
 export function initDesk(context){
   ctx=context;
+  document.addEventListener('change',async e=>{
+    const input=e.target;
+    const id=input.dataset.compareWork;
+    if(!id)return;
+    const inDialog=!!input.closest('dialog');
+    try{
+      await ctx.api('/desk','POST',{action:'pickVideo',id,result_id:input.dataset.result,video_id:input.value});
+      await ctx.refresh();
+      if(inDialog)processDialog(ctx,ctx.getState().works.find(w=>w.id===id));
+    }catch(error){ctx.toast(error.message)}
+  });
   document.addEventListener('click',async e=>{
     const b=e.target.closest('[data-desk]'); if(!b)return;
     const {desk:a,owner:id,index}=b.dataset,w=ctx.getState().works.find(w=>w.id===id);
@@ -156,6 +201,9 @@ export function initDesk(context){
       if(a==='methods')return methodLibrary();
       if(a==='bank')return showBank();
       if(a==='open')return await ctx.openWork(id);
+      if(a==='trace')return processDialog(ctx,w);
+      if(a==='observe')return observe(w);
+      if(a==='study')return study(w,index);
       if(a==='snapshot')return ctx.snapshot(id);
       if(a==='collect'||a==='component'||a==='lesson')return collection(w,index,a==='lesson');
       if(a==='feedback')return feedback(w);
@@ -179,15 +227,15 @@ export function initDesk(context){
     submitters.forEach(b=>b.disabled=true);
     try{
       let next=id;
-      if(action==='collect')await send(v);
+      if(['collect','observe','study'].includes(action))await send(v);
       if(action==='edit'){
         const shots=[...f.querySelectorAll('fieldset')].map((_,i)=>Object.fromEntries(['time_range','visual','voiceover','visible_result','sfx'].map(k=>[k,v[k+i]])));
-        await send({result_id:v.result_id,seconds:v.seconds,shots});
+        await send({result_id:v.result_id,seconds:v.seconds,shots,reason:v.reason});
       }
-      if(action==='hook')await ctx.api('/works/'+id+'/adopt-hook','POST',{result_id:v.result_id,hook_line:v.hook});
+      if(action==='hook')await ctx.api('/works/'+id+'/adopt-hook','POST',{result_id:v.result_id,hook_line:v.hook,reason:v.reason,metric:v.metric,alternative:v.alternative});
       if(action==='feedback'){
         const {footage,channels,costs,feedback,result_id}=v;
-        await send({reviewEvidence:{footage,channels,costs},feedback,result_id});
+        await send({snapshot_id:v.snapshot_id,reviewEvidence:{footage,channels,costs},feedback,result_id});
         await ctx.api('/works/'+id+'/run','POST',{});
       }
       if(action==='plan'||action==='branch'){
@@ -200,7 +248,9 @@ export function initDesk(context){
         if(run)await ctx.api('/works/'+next+'/advance-and-run','POST',{target_module:'script'});
       }
       document.querySelector('#dialog').close();
-      if(action==='collect'){await ctx.refresh();ctx.toast('已保存到素材与标准');if(!id)showBank();}
+      if(action==='observe'||action==='study'){
+        await ctx.refresh();processDialog(ctx,ctx.getState().works.find(x=>x.id===id));
+      }else if(action==='collect'){await ctx.refresh();ctx.toast('已保存到素材与经验');if(!id)showBank();}
       else await ctx.openWork(next);
     }catch(err){f.querySelector('[role=alert]').textContent=err.message;}
     finally{submitters.forEach(b=>b.disabled=false);}

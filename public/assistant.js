@@ -27,6 +27,7 @@ export function createAssistant({esc,icon,api,refresh,getState,toast}){
  <button type="button" class="small-link" id="fa-copy">复制回调地址</button></details></aside></div>`;
  const $=s=>root.querySelector('#fa-'+s),input=$('input');
  let kind='script',draft=null,activeId='',running=false,price=null;
+ let followUp='';
  const recent=()=>getState().works.filter(w=>w.assistant===true);
  const draw=()=>{
    root.querySelectorAll('[data-assist]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.assist===kind));
@@ -41,31 +42,31 @@ export function createAssistant({esc,icon,api,refresh,getState,toast}){
       <div class="between"><small>${price==null?'仅调用文字模型，不发送飞书消息。':'本次占用 '+price+' 点'}</small><button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button></div></section>`:
     w?`<div class="fa-ask">${esc(w.brief)}</div>
       <section class="fa-card"><div class="between"><h3>${esc(tasks[w.module]||'作品')} · ${w.status==='running'?'正在生成':r?.failed?'未完成':r?'已返回':'已保存'}</h3>
-      <button class="small-link" data-work="${esc(w.id)}">打开作品 ${icon('right')}</button></div>
+      <div class="actions"><button type="button" class="small-link" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button><button class="small-link" data-work="${esc(w.id)}">打开作品 ${icon('right')}</button></div></div>
       <p>${w.status==='running'?'可以离开这个页面，结果会保留在原作品中。':esc(r?excerpt(r):'已保留当前草稿。')}</p>
       ${w.status!=='running'?'<button class="small-link" id="fa-revise">补充要求</button>':''}</section>`:
     `<div class="fa-welcome"><i>${icon('chat')}</i><h2>今天想做什么？</h2><p>选任务，输入产品、目标市场和具体要求。确认任务卡后才会调用模型。</p></div>`;
    $('form').hidden=!!draft||w?.status==='running';
    if($('edit'))$('edit').onclick=()=>{draft=null;draw();input.focus()};
-   if($('revise'))$('revise').onclick=()=>{kind=Object.hasOwn(tasks,w.module)?w.module:'script';input.value=w.brief.slice(0,1650)+'\n补充要求：';draw();input.focus()};
+   if($('revise'))$('revise').onclick=()=>{followUp=w.id;kind=Object.hasOwn(tasks,w.module)?w.module:'script';input.value=w.brief.slice(0,1650)+'\n补充要求：';draw();input.focus()};
    if($('submit'))$('submit').onclick=async()=>{
     if(running)return;
     running=true;$('submit').disabled=true;
     try{
-      const work=await api('/works','POST',{...draft,assistant:true,run:true});
-      activeId=work.id;input.value='';draft=null;
+      const work=await api('/works','POST',{...draft,follow_up:followUp&&w?.module===draft.module?followUp:undefined,assistant:true,run:true});
+      activeId=work.id;followUp='';input.value='';draft=null;
       await refresh();
     }catch(e){toast(e.message)}
     finally{running=false;draw()}
    };
  };
  $('form').onsubmit=e=>{e.preventDefault();try{draft=parseBrief(input.value,kind);kind=draft.module;draw()}catch(error){toast(error.message)}};
- $('example').onclick=()=>{input.value=examples[kind];input.focus()};
- $('clear').onclick=()=>{if(!running){activeId='';draft=null;input.value='';draw();input.focus()}};
+ $('example').onclick=()=>{followUp='';input.value=examples[kind];input.focus()};
+ $('clear').onclick=()=>{if(!running){followUp='';activeId='';draft=null;input.value='';draw();input.focus()}};
  root.addEventListener('click',e=>{
    const b=e.target.closest('button');if(!b||running)return;
-   if(b.dataset.assist){kind=b.dataset.assist;draw()}
-   if(b.dataset.history){activeId=b.dataset.history;draft=null;input.value='';draw()}
+   if(b.dataset.assist){followUp='';kind=b.dataset.assist;draw()}
+   if(b.dataset.history){followUp='';activeId=b.dataset.history;draft=null;input.value='';draw()}
  });
  $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(root.querySelector('code').textContent);toast('已复制回调地址')}catch{toast('请选中回调地址复制')}};
  return node=>{

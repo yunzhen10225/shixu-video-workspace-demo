@@ -15,7 +15,7 @@ const status=(s,ok)=>`<span class="mc-state ${ok?'':'idle'}">${s}</span>`;
 const numInput=(title,value,step='1',optional=false)=>`<label class="field">${title}<input type="number" min="0" max="1000000" step="${step}" name="amount" value="${value??''}" ${optional?'placeholder="留空不限"':'required'}></label>`;
 const table=(headers,rows)=>`<div class="mc-table"><table><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
 
-export function createCenter({esc,icon,modal,toast}){
+export function createCenter({esc,icon,modal,toast,getState}){
  let data,month=currentMonth(),tab='service',filter='',limit=30,seq=0;
  const root=document.createElement('section');
  root.className='mc';
@@ -61,8 +61,14 @@ export function createCenter({esc,icon,modal,toast}){
   const rows=data.entries.filter(e=>!filter||e.service===filter);
   const cost=data.role!=='member';
   const head=['时间（北京）','服务与模型',...(isAdmin()?['成员']:[]),'状态','Token','耗时',cost?'实付':'点数'];
+  const state=getState(),links=new Map();
+  for(const event of state.process_events||[]){
+    if(!event.receipt_id)continue;
+    const w=state.works.find(x=>x.id===event.work_id);
+    if(w)links.set(event.receipt_id,`<button class="small-link" data-desk="trace" data-owner="${esc(w.id)}">回看过程 · ${esc(w.title.slice(0,14))}</button>`);
+  }
   const list=rows.slice(0,limit).map(e=>`<tr><td>${dates.format(new Date(e.at))}</td>
-   <td>${esc(services[e.service])}<small>${esc(e.model)}</small></td>
+   <td>${esc(services[e.service])}<small>${esc(e.model)}</small>${links.get(e.id)||(e.feishu?'<small>飞书 · '+esc(e.feishu.thread)+' · 第 '+esc(e.feishu.round)+' 轮</small>':'')}</td>
    ${isAdmin()?`<td>${esc(e.member)}</td>`:''}
    <td>${status(names[e.status]||'待核对',e.status==='ok')}</td><td>${count(e.tokens)}</td><td>${ms(e.elapsedMs)}</td>
    <td>${!cost?count(e.points):['reserved','cancelled'].includes(e.status)?'—':action('bill-'+esc(e.id),e.costFen==null?'登记费用':currency(e.costFen))}</td></tr>`).join('');

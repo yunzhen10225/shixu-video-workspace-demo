@@ -158,6 +158,13 @@ test('原消息和确认并发投递一次，按账本扣点，完整脚本与�
   assert.match(s.cards.at(-1).text,/加入雨天场景/);
   assert.equal(s.cards.at(-1).action.op,'run');
   assert.equal(s.calls.length, 1);
+  await s.handle(s.action());
+  assert.equal(s.calls.length,2);
+  assert.match(s.calls[1].prior_draft,/独立开场/);
+  const both=s.read().months[monthNow()];
+  assert.equal(both[0].feishu.thread,both[1].feishu.thread);
+  assert.deepEqual(both.map(row=>row.feishu.round),[1,2]);
+  assert.doesNotMatch(JSON.stringify(both),/雨天场景|独立开场|ou_first/);
 });
 
 test('确认前撤销成员额度或服务授权，原卡不得触发模型', async () => {

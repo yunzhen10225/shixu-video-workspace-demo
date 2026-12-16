@@ -1,5 +1,6 @@
 import {modelRequest} from './model-access.js';
-import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,active,prepare} from './flow.js';
+import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,active,prepare,reviewSnapshot} from './flow.js';
+import {record,byId,sourceNotes,snapshotNotes,logDesk,stageName,receiptNotes,version,line} from './process-log.js';
 (() => {
   const STORAGE_KEY = 'shixu_demo_state_v1';
   const origFetch = window.fetch.bind(window);
@@ -19,6 +20,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
           if (w._inFlight) { delete w._inFlight; healed = true; }
           if (w.status === 'running' && !inFlightWorks.has(w.id)) {
             w.status = (stateCache.results || []).some(r => r.workId === w.id) ? 'ready' : 'draft';
+            record(stateCache,w,'系统','任务中断',['页面重新载入，未收到完整结果。请先核对用量。']);
             healed = true;
           }
         }
@@ -57,7 +59,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
           }
           localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
         }
-      } catch {}
+      } catch {toast('浏览器空间不足，最新过程记录可能没有保存。请先导出记录。')}
     }
     if (notify) {
       window.dispatchEvent(new CustomEvent('shixu:state-changed'));
@@ -117,12 +119,14 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
         if(rid && refs.some(x=>x.id===rid))plan[role]={reference_id:rid,use:body[role+'_use']};
       }
       w.creative_reference_plan=plan;
+      record(state,w,'人工','更新创作参考',[plan.buyer_question,plan.material_notes,...roles.map(k=>plan[k]&&k+' · '+(refs.find(a=>a.id===plan[k].reference_id)?.title||plan[k].reference_id)+' · '+(plan[k].use||''))]);
       saveState(true);return jsonResp(plan);
     }
     for (const snap of state.snapshots) if (/^snap-(demo-0[1-4]$|e2e-)/.test(snap.id)) Object.assign(snap,{demo:true,source:'demo',calibration_note:'模拟数据，不用于校准或判胜。'});
     if(path==='/api/desk' && method==='POST'){
       try{
         const item=updateDesk(state,body);
+        logDesk(state,body,item);
         saveState(true);
         return jsonResp(item,201);
       }catch(e){return jsonResp({error:e.message},400);}
@@ -164,6 +168,8 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       if (!asset) return jsonResp({ error: '未找到对应素材' }, 404);
       asset.use_status = 'rejected';
       asset.rejection_note = String(body.note || '').trim();
+      for(const w of state.works)if(w.asset_ids?.includes(id)||Object.values(w.creative_reference_plan||{}).some(r=>r?.reference_id===id))
+        record(state,w,'人工','停用素材 · '+asset.title,[asset.rejection_note]);
       saveState(true);
       return jsonResp({ ok: true, id });
     }
@@ -242,6 +248,10 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
     async function executeStageLive(work) {
       if (inFlightWorks.has(work.id)) return;
       const runModule = work.module;
+      const attempt=crypto.randomUUID();
+      const selected=runModule==='review'?reviewSnapshot(state,work):null;
+      let receipt;
+      record(state,work,'系统','提交任务 · '+stageName(runModule),[line('本次采用的快照',selected&&selected.video_id+' · '+selected.captured_at)],{attempt});
       inFlightWorks.add(work.id);
       work.status = 'running';
       work.updated_at = new Date().toISOString();
@@ -254,15 +264,20 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
           body: JSON.stringify(payload)
         });
         const data = await resp.json();
+        receipt=data.usageReceipt;
         if (!resp.ok) throw new Error(data.error || '云端执行失败');
-        if (work.status === 'cancelled') return;
+        if(work.status==='cancelled'){
+          record(state,work,'系统','取消后收到结果，未采用',receiptNotes(receipt),{attempt,receipt_id:receipt?.id});
+          saveState(true);return;
+        }
         if (['needs','script','production','review'].includes(runModule)) invalidate(state,work,runModule);
         else for(const old of state.results) if(old.workId===work.id&&old.module===runModule) old.stale=true;
         work.revision = (work.revision || 0) + 1;
         work.status = 'ready';
         work.updated_at = new Date().toISOString();
         state.results.unshift({
-          id: 'res-live-' + Date.now(),
+          id: 'res-live-' + crypto.randomUUID(),
+          basis:{snapshot_id:selected?.id,receipt_id:receipt?.id,platform:work.platform,inputs:payload.previous_results.map(r=>r.id)},
           workId: work.id,
           module: runModule,
           revision: work.revision,
@@ -271,7 +286,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
           report: data.report,
           structured: data.structured || null,
           script_id: payload.previous_results.find(r=>r.module==='script')?.id,
-          strategy: payload.work.strategy,
+          strategy: structuredClone(payload.work.strategy),
           grounding_warning: data.grounding_warning || '',
           method_ids: data.method_ids || [],
           model: data.model,grounded_count:data.grounded_count,search_queries:data.search_queries,
@@ -280,16 +295,25 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
           next: data.next,
           created_at: new Date().toISOString()
         });
-        state.activity.unshift({ type: 'work.result', created_at: new Date().toISOString() });
+        const result=state.results[0];
+        record(state,work,'模型',stageName(runModule)+'已返回 · '+version(result),[
+          line('上游版本',payload.previous_results.map(r=>stageName(r.module)+' '+version(r)).join('、')),
+          line('所选参考',payload.work.references.map(r=>r.title).join('、')),
+          line('提供的方法卡',result.method_ids.join('、')),line('数据',selected&&selected.video_id+' · '+selected.captured_at),
+          data.grounding_warning,...receiptNotes(receipt)
+        ],{attempt,result_id:result.id,output_id:result.id,receipt_id:receipt?.id,snapshot_id:selected?.id});
         saveState(true);
         const latencyLabel = Number.isFinite(Number(data.latency_ms)) ? `（${(Number(data.latency_ms) / 1000).toFixed(1)}s）` : '';
         toast(`「${work.title}」已生成新结果${latencyLabel}`);
       } catch (err) {
-        if (work.status === 'cancelled') return;
+        if(work.status==='cancelled'){
+          record(state,work,'系统','取消后请求未完成',[err.message,...receiptNotes(receipt)],{attempt,receipt_id:receipt?.id});
+          saveState(true);return;
+        }
         work.status = 'ready';
         work.updated_at = new Date().toISOString();
         state.results.unshift({
-          id: 'res-err-' + Date.now(),
+          id: 'res-err-' + crypto.randomUUID(),
           workId: work.id,
           module: runModule,
           revision: work.revision || 1,
@@ -299,6 +323,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
           next:'已保留上次结果，请稍后重试。',
           created_at: new Date().toISOString()
         });
+        record(state,work,'系统',stageName(runModule)+'未完成',[err.message,...receiptNotes(receipt)],{attempt,receipt_id:receipt?.id,output_id:state.results[0].id});
         saveState(true);
         toast(err.message);
       } finally {
@@ -309,8 +334,15 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
 
     // 4. Work creation / run / cancel / gate / product-workflow / opening-tests
     if (path === '/api/works' && method === 'POST') {
+      const parent=body.follow_up&&state.works.find(x=>x.id===body.follow_up&&x.assistant&&x.module===body.module);
+      const prior=parent&&active(state,parent,parent.module);
+      if(body.follow_up&&!parent)return jsonResp({error:'请从原对话重新打开补充要求。'},409);
+      const source=body.source_snapshot&&state.snapshots.find(s=>!s.demo&&s.id===body.source_snapshot);
+      const origin=source&&state.works.find(x=>x.id===source.work_id);
       const w = {
-        id: 'work-live-' + Math.random().toString(16).slice(2, 10),
+        id: 'work-live-' + crypto.randomUUID(),
+        ...(parent&&{parent_id:parent.id,product_id:parent.product_id||parent.id,previous_id:prior?.id}),
+        ...(source&&{source_snapshot:source.id,parent_id:origin?.id,product_id:origin?.product_id||origin?.id}),
         assistant: body.assistant===true,
         title: body.title || '新产品任务',
         brief: body.brief || '',
@@ -328,7 +360,11 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       };
       if(body.run && runIssue(state,w,w.module))return jsonResp({error:runIssue(state,w,w.module)},409);
       state.works.unshift(w);
-      state.activity.unshift({ type: 'work.created', created_at: new Date().toISOString() });
+      const base=parent||origin;
+      record(state,w,'人工',source?'从发布记录创建诊断':parent?'补充对话要求':w.assistant?'确认助手任务':'创建作品',
+        [...sourceNotes(state,w),...(source?snapshotNotes(source):[]),prior&&'来自 '+version(prior)],
+        {linked_work:base?.id,snapshot_id:source?.id,parent_id:prior?.id});
+      if(base)record(state,base,'人工',source?'创建诊断任务':'继续对话',[w.brief],{linked_work:w.id,snapshot_id:source?.id});
       saveState();
       if (body.run) void executeStageLive(w);
       return jsonResp(w, 201);
@@ -340,6 +376,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       const w = state.works.find(x => x.id === id);
       if (!w) return jsonResp({ error: '未找到对应作品任务' }, 404);
       if (inFlightWorks.has(w.id)) return jsonResp({error:'请先暂停运行再修改。'},409);
+      const before=sourceNotes(state,w);
       const rework=['title','brief','market','platform','asset_ids','creative_requirements'].some(k=>body[k]!==undefined&&JSON.stringify(body[k])!==JSON.stringify(w[k]));
       if(rework && w.product_workflow) invalidate(state,w,'needs');
       else if(rework) invalidate(state,w,'script');
@@ -358,7 +395,8 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       if (w.status === 'cancelled') w.status = 'ready';
       w.revision = (w.revision || 0) + 1;
       w.updated_at = new Date().toISOString();
-      state.activity.unshift({ type: 'work.revised', created_at: new Date().toISOString() });
+      record(state,w,'人工','修改要求 · '+stageName(w.module),[...before.map(x=>'修改前 · '+x),...sourceNotes(state,w).map(x=>'修改后 · '+x),
+        line('范围',w.change_scope),line('镜头',w.affected_shot_ids?.join('、')),line('时长',w.creative_requirements?.max_duration_seconds)]);
       saveState(true);
       return jsonResp(w);
     }
@@ -370,6 +408,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       state.works = (state.works || []).filter(x => x.id !== id);
       state.results = (state.results || []).filter(r => r.workId !== id);
       state.cards = (state.cards || []).filter(c => c.workId !== id);
+      state.process_events=(state.process_events||[]).filter(x=>x.work_id!==id);
       saveState(true);
       return jsonResp({ ok: true, deleted: id });
     }
@@ -380,7 +419,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       if (w) {
         w.status = 'cancelled';
         w.updated_at = new Date().toISOString();
-        state.activity.unshift({ type: 'work.cancelled', created_at: new Date().toISOString() });
+        record(state,w,'人工','取消'+stageName(w.module),['停止采用本次结果，调用费用以账单为准。']);
         saveState(true);
       }
       return jsonResp({ ok: true });
@@ -409,6 +448,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       if(body.decision==='pass'&&!gate.can_advance)return jsonResp({error:gate.invalid_reason},409);
       if(body.fingerprint!==gate.fingerprint)return jsonResp({error:'版本已改变，请重新核对。'},409);
       w.receipt={...body,fingerprint:gate.fingerprint,created_at:new Date().toISOString()};
+      record(state,w,'人工',stageName(w.module)+(body.decision==='pass'?' · 确认通过':' · 退回核对'),[body.note,body.reason,line('核对版本',gate.fingerprint)]);
       saveState();
       return jsonResp({ ok: true, saved: true }, 201);
     }
@@ -423,6 +463,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       if(!state.modules.some(m=>m.id===next))return jsonResp({error:'请选择下一阶段。'},400);
       const issue=runIssue(state,w,next);
       if(issue)return jsonResp({error:issue},409);
+      record(state,w,'人工',stageName(w.module)+' → '+stageName(next));
       w.module=next;w.updated_at=new Date().toISOString();
       saveState();
       if(body.run||advance[2]==='advance-and-run')void executeStageLive(w);
@@ -441,10 +482,22 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       }catch(e){return jsonResp({error:e.message},400);}
     }
 
+    if(path==='/api/remake-record'&&method==='POST'){
+      const w=state.works.find(x=>x.id===body.work_id);
+      if(!w)return jsonResp({error:'请先打开对应作品。'},404);
+      record(state,w,'本机',body.title,[body.detail,body.note,'此步骤没有提交付费视频生成。']);
+      saveState(true);return jsonResp({ok:true});
+    }
     const frameSaveMatch = path.match(/^\/api\/works\/([^/]+)\/frames$/);
     if (frameSaveMatch && method === 'POST') {
       const w = state.works.find(x => x.id === decodeURIComponent(frameSaveMatch[1]));
       if (!w) return jsonResp({ error: '未找到该作品任务' }, 404);
+      if(body.failed){
+        record(state,w,'系统','首帧生成未完成',[body.error,...receiptNotes(body.receipt)],
+          {receipt_id:body.receipt?.id,result_id:body.script_id});
+        saveState(true);
+        return jsonResp({ok:true});
+      }
       w.generated_frames = Array.isArray(w.generated_frames) ? w.generated_frames : [];
       w.generated_frames.unshift({
         id: 'frame-' + Date.now(),
@@ -457,6 +510,9 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
         created_at: new Date().toISOString()
       });
       w.generated_frames = w.generated_frames.slice(0, 4);
+      const script=byId(state,body.script_id);
+      record(state,w,'模型','生成首帧'+(script?' · '+version(script):''),[body.scene_name,...receiptNotes(body.receipt)],
+        {receipt_id:body.receipt?.id,result_id:script?.id});
       saveState(true);
       return jsonResp({ ok: true, frames: w.generated_frames });
     }
@@ -543,6 +599,9 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       let snap;
       try{snap=snapshot(state,body);}catch(e){return jsonResp({error:e.message},400);}
       state.snapshots.unshift(snap);
+      const w=state.works.find(x=>x.id===snap.work_id);
+      if(w)record(state,w,'人工','录入发布数据 · '+version(byId(state,snap.result_id)),snapshotNotes(snap),
+        {result_id:snap.result_id,import_id:snap.id,snapshot_id:snap.id});
       saveState();
       return jsonResp(snap, 201);
     }
@@ -578,13 +637,13 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
   function openArchModal() {
     showDemoModal('数据如何保存和使用', `
       <div class="stack">
-        <div><h3>当前浏览器</h3><p>草稿、脚本版本、素材和复盘记录仅保存在这个浏览器里，不会同步到其他设备。导出记录可留存数据，请单独保管原文件。</p></div>
+        <div><h3>当前浏览器</h3><p>草稿、脚本版本、素材、过程记录和复盘依据仅保存在这个浏览器里，不会同步到其他设备。导出记录可留存数据，请单独保管原文件。</p></div>
         <div><h3>发送给 AI 的资料</h3><p>点击调研、生成或盲评后，相关内容会发送到云端处理。合成首帧时可能发送参考图片。请勿填写或上传隐私信息。</p></div>
         <div><h3>演示范围</h3><p>示例审批不会发出飞书消息。作品不会自动发布，播放和订单需要手动录入。</p></div>
       </div>`);
   }
 
-  async function openEvalModal(prefillScript = '', workTitle = '') {
+  async function openEvalModal(prefillScript = '', workTitle = '', origin = null) {
     const sampleScript = String(prefillScript || '').trim() ||
 `[0-3s Hook | Close-up Flip Lock]
 VO (en-US): Stop twisting stuck trekking poles mid-hike—watch this one-thumb flip lock snap tight in one second.
@@ -633,6 +692,19 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
           body: JSON.stringify({ title: workTitle || 'TWSITTE 登山杖脚本', script })
         });
         const data = await res.json();
+        if(origin?.workId){
+          const st=await loadState(),w=st.works.find(x=>x.id===origin.workId);
+          const exact=script.trim()===prefillScript.trim()&&!origin.variant;
+          const r=byId(st,origin.id);
+          const receipt=data.usageReceipt;
+          if(w&&r?.workId===w.id){
+            record(st,w,receipt?.status==='ok'?'模型':'系统','脚本盲评 · '+(res.ok?'收到结果':'未完成'),
+              [exact?'送评 '+version(r):'基于 '+version(r)+' 的'+(origin.variant?'备选开头':'临时改稿')+'，不计入原版',
+               data.error,line('稿件指纹',data.script_sha256),...receiptNotes(receipt)],
+              {result_id:exact?r.id:undefined,receipt_id:receipt?.id});
+            saveState(true);
+          }
+        }
         if (!res.ok) {
           out.innerHTML = `<div class="attention-card" style="border-color:#d56e3e;background:#fff5f2"><h3>未能完成盲评</h3><p>${escHtml(data.error)}</p></div>`;
           return;

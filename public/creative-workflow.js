@@ -225,7 +225,7 @@ export function initCreativeWorkflow({ getState, api, refresh, modal, esc, toast
         return Number.isFinite(clicks) && views > 0 ? (clicks / views * 100).toFixed(2) + '%' : null;
       };
       const ratios = ['A', 'B'].map(clickPerView);
-      return `<h3>${esc(comparison.window_hours)} 小时观察对照</h3><p>对比同一发布后窗口，结果用于安排下一轮复测。</p>
+      return `<h3>${esc(comparison.window_hours)} 小时观察对照</h3><p>${esc(comparison.reason||'只比较记录中的差异，不能判定成交原因。')}</p>
         ${rows.map(([metric, values]) => `<p>${esc(metricFields[metric])} · ${esc(left)} ${esc(values.A ?? '未知')} · ${esc(right)} ${esc(values.B ?? '未知')}</p>`).join('')}
         ${ratios.some(value => value !== null) ? `<p>商品点击 ÷ 播放量 · ${esc(left)} ${esc(ratios[0] ?? '未知')} · ${esc(right)} ${esc(ratios[1] ?? '未知')}</p>` : ''}`;
     }
@@ -234,7 +234,7 @@ export function initCreativeWorkflow({ getState, api, refresh, modal, esc, toast
       mismatched_windows: '数据窗口不一致', mismatched_contexts: '平台、账号或数据来源不同',
       missing_common_metrics: '两版缺少共同指标'
     };
-    return `<p>${esc(status[comparison.status] || '待核对数据')}</p>`;
+    return `<p>${esc(comparison.reason || status[comparison.status] || '待核对数据')}</p>`;
   }
 
   function productTestForm(key, draft = {}) {
@@ -344,7 +344,7 @@ export function initCreativeWorkflow({ getState, api, refresh, modal, esc, toast
         }).join('')}
         ${test.comparisons ? Object.entries(test.comparisons).map(([variant, comparison]) => {
           const label = test.variants[variant].version_code;
-          return `<details><summary>01 对 ${esc(label)}</summary>${compareSummary(comparison, '01', label)}</details>`;
+          return `<details><summary>${esc(test.variants.A.version_code)} 对 ${esc(label)}</summary>${compareSummary(comparison, test.variants.A.version_code, label)}</details>`;
         }).join('') : compareSummary(test.comparison)}
       </section>`;
     };
