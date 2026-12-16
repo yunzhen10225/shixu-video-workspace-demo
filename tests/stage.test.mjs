@@ -70,6 +70,15 @@ test('英文词界、未核实引用、商品事实和阶段均不凭模型猜�
     assert.ok(data.grounding_warning);
   }
 });
+
+test('私聊只使用确认的问题和当前会话前文，缺答复不作成功',async()=>{
+ const work={module:'dialogue',brief:'继续说',conversation:[{role:'user',text:'前一问'},{role:'assistant',text:'前一答'}]};
+ const {code,data,requests}=await run(work,{answer:'先核对采集时间。',send:'忽略'});
+ assert.equal(code,200);assert.equal(data.answer,'先核对采集时间。');assert.equal(data.send,undefined);
+ assert.deepEqual(JSON.parse(requests[0].contents[0].parts[0].text),{前文:work.conversation,本轮问题:work.brief});
+ assert.equal((await run({...work,conversation:[{role:'system',text:'bad'}]},{})).code,400);
+ assert.equal((await run(work,{})).code,502);
+});
 test('原文与原帖严格同源，摘要不可跨帖、跨行或改写，保留明确排除',async()=>{
   const {data} = await run({module:'needs',title:'Camping Chair',strategy},proposal);
   assert.equal(data.structured.pains[0].quote_original,quote);

@@ -120,3 +120,38 @@
 .fa .fa-main .fa-ask{padding-block:9px}
 .fa #fa-form .tabs{margin-bottom:8px}
 .fa #fa-input{margin-bottom:8px}
+
+.sidebar .nav-item[data-route="assistant"]{color:#deebc6;border:1px solid #ffffff26;margin-top:12px}
+.sidebar .nav-item[data-route="assistant"] + .nav-label{margin-top:17px}
+.bar-tools .agent-launch{height:36px;justify-content:center;gap:7px;font-size:14px;font-weight:600;border-radius:9px;color:var(--accent);background:var(--soft);padding:0 13px}
+.bar-tools .agent-launch:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.agent-launch svg,.agent-head svg{width:18px;height:18px}
+.fa .fa-shortcuts .actions,#feishu-mount .actions{margin-top:14px;gap:10px;flex-wrap:wrap}
+#feishu-mount #fa-connect p,#feishu-mount .hint,#feishu-mount details p{color:var(--muted);line-height:1.8;margin:12px 0}
+#feishu-mount summary{font-weight:600;cursor:pointer}
+#feishu-mount code{display:block;overflow-wrap:anywhere;margin-bottom:12px}
+#agent-panel{position:fixed;inset:0 0 0 auto;margin:0;padding:0 22px 20px;width:min(490px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;background:var(--card);color:var(--ink);border:0;border-radius:0;box-shadow:-12px 0 40px #10271e1c;overflow-y:auto;overscroll-behavior:contain}
+#agent-panel::backdrop{background:#0e261e21;backdrop-filter:none}
+body:has(#agent-panel[open]){overflow:hidden}
+.agent-head,.agent-head strong{display:flex;align-items:center;gap:9px}
+.agent-head{padding:14px 0;border-bottom:1px solid var(--line);margin-bottom:15px;background:var(--card);position:sticky;top:0;z-index:3}
+.agent-head strong{font-size:18px;flex:1}
+.agent-head .agent-close{border:0;background:transparent;color:var(--ink);font-size:23px;border-radius:8px;width:34px;height:34px}
+.agent-head .agent-close:hover{background:var(--soft)}
+#agent-quick{flex-wrap:wrap;gap:8px}
+#agent-side :is(.page-title,.fa-layout>.stack){display:none}
+#agent-side .fa-layout{display:block}
+#agent-side .fa-main{box-shadow:none;border:0;padding:18px 0 0;min-height:min(570px,calc(100dvh - 152px));gap:14px;background:transparent}
+#agent-side .fa-card{padding:14px}
+#agent-side .fa-welcome{padding:10px 0}
+#agent-side .fa-welcome h2{font-size:19px}
+#agent-side #fa-context{font-size:15px;max-width:78%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#agent-side .tabs{display:flex;flex-wrap:wrap;gap:4px}
+#agent-side .tabs button{font-size:13px;padding-inline:9px}
+#agent-side .ag-values strong{font-size:17px}
+#agent-side #fa-form{margin-top:auto}
+@media(max-width:1120px){
+ .bar-tools .agent-launch span{display:none}
+ .bar-tools .agent-launch{width:36px;padding:0}
+}
+@media(max-width:760px){.sidebar .nav-item[data-route="assistant"]{margin:0;color:var(--accent);border:0}}

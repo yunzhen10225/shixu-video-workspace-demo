@@ -2,6 +2,8 @@ import './demo-adapter.js';
 import {createCenter} from './model-center.js';
 import {observation} from './attribution.js';
 import {scan,pending} from './agent-tools.js';
+import {mountFeishu} from './feishu-settings.js';
+import {pageActions,workspaceButton} from './workspace-actions.js';
 import {createAssistant} from './assistant.js';
 import {createRemake} from './remake.js';
 import {initDesk,renderDesk,versionSelect} from './desk.js';
@@ -281,7 +283,7 @@ const sessionRead=k=>{try{return sessionStorage.getItem('shixu:'+k)}catch{return
 const sessionWrite=(k,v)=>{try{sessionStorage.setItem('shixu:'+k,v)}catch{}};
 function shell(content){
  const waiting=pendingItems().length;
- const title=route==='models'?'模型与用量':route==='assistant'?'飞书助手':route==='studio'?'拆解与复刻':navItems.find(x=>x[0]===route)?.[1]||'工作台';
+ const title=route==='models'?'模型与用量':route==='assistant'?'拾序 Agent':route==='studio'?'拆解与复刻':navItems.find(x=>x[0]===route)?.[1]||'工作台';
  const current=state.works.find(w=>w.id===selected);
  const nav=([id,name,ic])=>`<button type="button" class="nav-item ${route===id?'active':''}" data-route="${id}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span></button>`;
  document.title=(current?.title||title)+' · 拾序';
@@ -289,10 +291,11 @@ function shell(content){
  <aside class="sidebar"><button class="wordmark" data-route="home" aria-label="拾序工作台">
  <svg viewBox="0 0 38 38" aria-hidden="true"><path stroke="none" fill="#deebc6" d="M3 9Q3 6 6 5L24 0 36 6 14 14Z"/><path fill="#9ac5a3" stroke="none" d="M3 12 14 17 36 9 36 17 14 25 3 20Z"/><path fill="#f2bd76" stroke="none" d="M3 23 14 28 36 20 36 28 14 36 3 31Z"/></svg>
  <strong>拾序</strong></button>
- <nav class="nav" aria-label="主导航"><span class="nav-label">创作空间</span>${navItems.slice(0,3).map(nav).join('')}${nav(['studio','拆解与复刻','cut'])}${nav(['assistant','飞书助手','chat'])}<span class="nav-label">资源管理</span>${navItems.slice(3,5).map(nav).join('')}${nav(['models','模型与用量','models'])}</nav>
+ <nav class="nav" aria-label="主导航">${nav(['assistant','拾序 Agent','chat'])}<span class="nav-label">创作空间</span>${navItems.slice(0,3).map(nav).join('')}${nav(['studio','拆解与复刻','cut'])}<span class="nav-label">资源管理</span>${navItems.slice(3,5).map(nav).join('')}${nav(['models','模型与用量','models'])}</nav>
  <div class="rail-foot">${nav(navItems[5])}<button class="device" data-ux="storage">${icon('device')}<span>当前浏览器<small>数据保存在本机</small></span>${icon('right')}</button></div></aside>
  <main class="main"><header class="topbar"><div class="crumb"><button data-route="home" aria-label="返回工作台">${icon('panels')}<span>我的空间</span></button>${icon('right')}<button data-route="${route}">${title}</button>${current?icon('right')+'<span>'+esc(current.title)+'</span>':''}</div>
  <div class="bar-tools"><button class="find-any" data-ux="search" aria-label="搜索工作台">${icon('search')}<span>搜索作品、素材和方法</span><kbd>Ctrl K</kbd></button>
+ ${route==='assistant'?'':'<button type="button" class="agent-launch" data-ask-agent aria-label="问拾序" aria-haspopup="dialog">'+icon('chat')+'<span>问拾序</span></button>'}
  <button class="icon-btn" data-ux="theme" aria-label="切换明暗主题" title="切换明暗主题">${icon(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>
  <button class="icon-btn" data-ux="queue" aria-label="待处理事项，${waiting} 条" title="待处理事项">${icon('bell')}${waiting?'<i></i>':''}</button><button class="only-mobile icon-btn" data-route="settings" aria-label="设置">${icon('settings')}</button></div>
  </header><div id="content" tabindex="-1" class="page">${content}</div></main></div>`;
@@ -505,7 +508,7 @@ function detail(){
  ${['breakdown','ads','shop'].map(id=>go(id,labelOf(id))).join('')}${viewStage==='breakdown'?'':remakeButton(w.id)}
  <button class="btn" data-eval-result="${esc(script?.id||'')}" data-work-id="${esc(w.id)}">脚本盲评</button></div></details>`;
  const desk=renderDesk(state,w,viewStage,focusedResult);
- return pageTitle(w.title,`<span class="token ${progress.tone}">${progress.title}</span><button class="btn" type="button" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button>${script?'<button class="btn" type="button" data-route="assistant" data-check-work="'+esc(w.id)+'">问助手</button>':''}${tools}`,subLine)+
+ return pageTitle(w.title,`<span class="token ${progress.tone}">${progress.title}</span><button class="btn" type="button" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button>${tools}`,subLine)+
  `<div class="workflow" aria-label="创作进度">${steps}</div>${stageBanner}
  <div class="details sx-dual-workspace"><section class="sx-detail-main">
  ${viewStage==='breakdown'?`<div class="rm-cta"><strong>按参考视频的动作和节奏制作</strong>${remakeButton(w.id,'用 Hypit 复刻')}</div>`:''}
@@ -536,9 +539,9 @@ function diagnosis(){
 }
 let settingsTab='local';
 function settings(){
- const sections={local:'本机数据',integration:'可用服务',supervision:'制作检查'};
+ const sections={local:'本机数据',integration:'可用服务',feishu:'飞书连接',supervision:'制作检查'};
  return pageTitle('设置')+`<div class="tabs">${Object.entries(sections).map(([k,t])=>`<button data-ux="setting" data-key="${k}" aria-pressed="${k===settingsTab}">${t}</button>`).join('')}</div>`+
- (settingsTab==='integration'?integrationView(state,esc):settingsTab==='supervision'?supervisionView(state,esc):
+ (settingsTab==='feishu'?'<div id="feishu-mount" class="stack"></div>':settingsTab==='integration'?integrationView(state,esc):settingsTab==='supervision'?supervisionView(state,esc):
  `<div class="stack"><section class="surface"><h2>当前浏览器</h2><p>草稿和复盘记录保存在这里。切换设备或清除浏览器数据前，请先导出记录。大文件可能只在本次打开时可用，请保留原件。</p>
  <div class="actions"><button class="btn primary" data-export-workspace>导出工作台记录</button><button class="btn" data-ux="arch">查看数据使用说明</button></div></section>
  <section class="surface"><h2>恢复初始示例</h2><p>当前浏览器中新建的内容和修改会被清除。</p><button class="btn danger" data-ux="reset">重置演示数据</button></section></div>`);
@@ -546,6 +549,38 @@ function settings(){
 const pageViews={models:()=>'<div id="models-mount"></div>',assistant:()=>'<div id="assistant-mount"></div>',studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};
 let remake,remakeEntry;
 let mountCenter,mountAssistant,agentEntry=new URL(location.href).searchParams.get('try')==='review'?'example':null;
+const agentPanel=document.createElement('dialog');
+agentPanel.id='agent-panel';
+agentPanel.setAttribute('aria-label','拾序 Agent');
+agentPanel.innerHTML=`<div class="agent-head"><strong>${icon('chat')} 拾序 Agent</strong><button type="button" class="small-link" data-route="assistant">展开对话</button><button type="button" class="agent-close" aria-label="关闭拾序 Agent">×</button></div>
+ <div id="agent-quick" class="actions"></div><div id="agent-side"></div>`;
+document.body.append(agentPanel);
+function assistant(){
+ return mountAssistant??=createAssistant({esc,icon,api,refresh,getState:()=>state,toast,snapshotForm,describe:work=>({...progressOf(work),stage:stageNames[work.module]||'作品'})});
+}
+function showAssistant(){
+ if(route==='assistant')return;
+ const work=state.works.find(w=>w.id===selected);
+ const script=work&&active(state,work,'script');
+ const title=work?.title||$('.crumb button:last-of-type')?.textContent||'工作台';
+ $('#agent-quick').innerHTML=work?
+   `<button class="btn small" data-desk="trace" data-owner="${esc(work.id)}">过程与归因</button>`+
+    (script?`<button class="btn small" data-eval-result="${esc(script.id)}" data-work-id="${esc(work.id)}">脚本盲评</button>`:'')+
+    (work.module==='breakdown'?remakeButton(work.id):''):
+   (pageActions[route]||[]).map(workspaceButton).join('');
+ assistant()($('#agent-side'),null,{title,workId:work?.id||''});
+ if(agentPanel.open)return;
+ agentPanel.showModal();
+ agentPanel.scrollTop=0;
+ if(!$('#fa-form').hidden)$('#fa-input').focus({preventScroll:true});
+}
+agentPanel.addEventListener('click',e=>{
+ const outside=e.target===agentPanel&&e.clientX<agentPanel.getBoundingClientRect().left;
+ if(outside||e.target.closest('.agent-close,[data-route],[data-work],[data-asset],[data-desk],[data-ux],[data-home-module],[data-action],[data-new-product],[data-remake],[data-diagnose],[data-eval-result]'))agentPanel.close();
+},true);
+document.addEventListener('click',e=>{
+ if(e.target.closest('[data-ask-agent]'))showAssistant();
+});
 window.addEventListener('shixu:billing-warning',()=>toast('用量待核对，已保留预留额度，请勿重复提交。'));
 window.addEventListener('shixu:meter-error',()=>toast('用量记录未能保存到此浏览器，请检查可用空间。'));
 function openRemake(entry){
@@ -567,7 +602,7 @@ function readLocation(){
  const params=new URL(location.href).searchParams, key=params.get('work'), view=params.get('view');
  selected=state.works.some(w=>w.id===key)?key:null;
  route=selected?'tasks':params.get('methods')==='knowledge'?'methods':Object.hasOwn(pageViews,view)?view:'home';
- if(route==='settings')settingsTab=['integration','supervision'].includes(params.get('section'))?params.get('section'):'local';
+ if(route==='settings')settingsTab=['integration','feishu','supervision'].includes(params.get('section'))?params.get('section'):'local';
  if(selected){
   const stage=params.get('stage');
   if(Object.hasOwn(stageNames,stage))viewingStageByWork[selected]=stage;
@@ -608,16 +643,19 @@ function render(){
  remake?.mount($('#studio-mount'),remakeEntry);
  remakeEntry=null;
  if(route==='models')mountCenter??=createCenter({esc,icon,modal,toast,getState:()=>state});
- if(route==='assistant')mountAssistant??=createAssistant({esc,icon,api,refresh,getState:()=>state,toast,snapshotForm});
+ if(route==='assistant'){agentPanel.close();assistant()}
+ if($('#feishu-mount'))void mountFeishu($('#feishu-mount'),esc,toast);
  mountCenter?.($('#models-mount'));
- mountAssistant?.($('#assistant-mount'),agentEntry);agentEntry=null;
+ if(agentPanel.open)showAssistant();
+ else mountAssistant?.($('#assistant-mount'),agentEntry);
+ agentEntry=null;
  const scene=$('.sx-video-panel'),choices=$('.sx-result-hero .sx-locked-summary');
  if(scene&&choices)choices.before(scene);
  void loadProductFlow();
 }
 window.addEventListener('popstate',()=>{
  if(!state)return;
- $('dialog[open]')?.close();readLocation();render();
+ agentPanel.close();$('dialog[open]')?.close();readLocation();render();
 });
 async function refresh(){state=await api('/state');render();}
 function modal(title,body){const dlg=$('#dialog');dlg.innerHTML=`<div class="modal-head"><h2>${title}</h2><button class="close" data-close aria-label="关闭">×</button></div><div class="modal-body">${body}</div>`;if(!dlg.open)dlg.showModal();}
@@ -703,7 +741,7 @@ function metricError(f,err){
 }
 function rejectAssetForm(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(!usableAsset(a))return preview(key);modal('停用素材',`<form id="asset-reject-form" data-id="${esc(a.id)}"><p>${esc(a.title)}</p><div class="field"><label for="rejection-note">具体停用原因</label><textarea id="rejection-note" name="note" required minlength="8" autofocus placeholder="至少8字，说明错误、过期或不再适用的具体原因。"></textarea></div><p class="hint">原文件和历史记录保留，后续任务与制作不再使用这份素材。</p><div class="form-foot"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn danger">保存原因并停用</button></div></form>`);}
 async function preview(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(a.creative_reference)return creativeReferencePreview(a);let media='';const directUrl=assetFileUrl(a);const fetchSrc=directUrl||`/api/assets/${encodeURIComponent(a.id)}/file`;if(['.webp','.png','.jpg','.jpeg','.gif'].includes(a.extension))media=directUrl?`<img class="preview-large" src="${esc(directUrl)}" alt="${esc(a.title)}">`:`<div class="note">云端演示沙盒未打包该历史图片原件，保留元数据与指纹供查阅。</div>`;else if(videoAssets().includes(a)||a.extension==='.mp4')media=directUrl?`<video class="preview-large" controls src="${esc(directUrl)}"></video>`:`<div class="note">云端演示沙盒未打包该视频原件，保留元数据与指纹供查阅。</div>`;else if(['.mp3','.wav'].includes(a.extension))media=directUrl?`<audio controls src="${esc(directUrl)}"></audio>`:`<div class="note">云端演示沙盒未打包该音频原件。</div>`;else if(['.md','.txt','.csv','.json','.srt','.vtt'].includes(a.extension)){const text=await fetch(fetchSrc).then(r=>r.text());media=`<pre class="file-text">${esc(text.slice(0,24000))}</pre>`;}else media=directUrl?`<a class="btn" href="${esc(directUrl)}" target="_blank" rel="noopener">打开已登记文件</a>`:`<div class="note">该文件仅在本地索引中登记，云端沙盒未包含二进制原件。</div>`;modal('素材详情',`${media}<div class="section-heading"><h2>${esc(a.title)}</h2>${badge('muted',assetVerificationText(a))}</div><div class="metadata"><div><label>素材来源（用户声明）</label><p>${esc(originNames[a.origin]||originNames.unknown)}</p></div><div><label>使用状态</label><p>${esc(assetVerificationText(a))}</p></div>${!usableAsset(a)?`<div><label>停用原因</label><p>${esc(a.rejection_note||'未登记具体原因')}</p></div>`:''}<div><label>用途与备注</label><p>${esc(a.note||'未填写')}</p></div><div><label>标签</label><p>${esc(a.tags.join(' · ')||'未填写')}</p></div><div><label>原始文件</label><p>${esc(a.path)}</p></div><div><label>来源与范围</label><p>${esc(a.source_url||'本地文件')}<br>市场：${esc(a.market)} · 使用范围：${esc(a.rights)}</p></div><div><label>内容指纹</label><p>${esc(a.sha256)}</p></div></div>${usableAsset(a)?`<div class="card-actions">${videoAssets().includes(a)?`<button class="btn primary" data-remake-asset="${esc(a.id)}">拆解与复刻</button>`:''}<button class="btn danger" data-asset-reject="${esc(a.id)}">停用这份素材</button></div>`:''}`);}
-document.addEventListener('click',async e=>{if(e.target.closest('a'))return;const b=e.target.closest('button,[data-work],[data-asset],[data-toggle-pain],[data-pick-scene]');if(!b||b.dataset.desk)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.homeStat){route='tasks';selected=null;taskGroup=b.dataset.homeStat;taskSub='all';window.scrollTo(0,0);return render();}if(b.dataset.homeModule){const mod=b.dataset.homeModule;if(mod==='score')return window.__shixuDemo?.openEvalModal();if(mod==='needs')return document.querySelector('[data-new-product]')?.click();if(mod==='review'||mod==='ads'||mod==='shop'){route='diagnosis';selected=null;window.scrollTo(0,0);return render();}return workForm(null,{module:mod});}if(b.dataset.work||b.dataset.asset||b.dataset.route)$('#dialog').close();if(b.dataset.route){if(b.dataset.route==='assistant')agentEntry=b.dataset.checkWork?{workId:b.dataset.checkWork}:b.hasAttribute('data-check-queue')?'queue':null;if(b.dataset.route==='library'&&route!=='library')category=search=methodFilter='';route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;if(!b.closest('.resume'))delete viewingStageByWork[b.dataset.work];window.scrollTo(0,0);return render();}if(b.dataset.stepStage){
+document.addEventListener('click',async e=>{if(e.target.closest('a'))return;const b=e.target.closest('button,[data-work],[data-asset],[data-toggle-pain],[data-pick-scene]');if(!b||b.dataset.desk)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.homeStat){route='tasks';selected=null;taskGroup=b.dataset.homeStat;taskSub='all';window.scrollTo(0,0);return render();}if(b.dataset.homeModule){const mod=b.dataset.homeModule;if(mod==='score')return window.__shixuDemo?.openEvalModal();if(mod==='needs')return document.querySelector('[data-new-product]')?.click();if(mod==='review'||mod==='ads'||mod==='shop'){route='diagnosis';selected=null;window.scrollTo(0,0);return render();}return workForm(null,{module:mod});}if(b.dataset.work||b.dataset.asset||b.dataset.route)$('#dialog').close();if(b.dataset.route){if(b.dataset.route==='settings'&&b.dataset.section)settingsTab=b.dataset.section;if(b.dataset.route==='assistant')agentEntry=b.dataset.checkWork?{workId:b.dataset.checkWork}:b.hasAttribute('data-check-queue')?'queue':null;if(b.dataset.route==='library'&&route!=='library')category=search=methodFilter='';route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;if(!b.closest('.resume'))delete viewingStageByWork[b.dataset.work];window.scrollTo(0,0);return render();}if(b.dataset.stepStage){
  const wid=b.dataset.workId||selected;
  if(state.works.find(x=>x.id===wid)?.module===b.dataset.stepStage)delete viewingStageByWork[wid];
  else viewingStageByWork[wid]=b.dataset.stepStage;
@@ -776,7 +814,7 @@ function filterInput(e){
 document.addEventListener('input',filterInput);
 document.addEventListener('compositionend',filterInput);
 document.addEventListener('change',e=>{const form=e.target.closest('#work-form');if(!form)return;if(e.target.name==='asset')form.querySelector('[data-chosen-count]').textContent='已选 '+form.querySelectorAll('[name=asset]:checked').length+' 份';if(e.target.name==='source_video_asset_id'){const frame=form.elements.last_frame_asset_id,frames=lastFrameAssets(e.target.value),selected=frames.some(a=>a.id===frame.value)?frame.value:'';frame.innerHTML=assetOptions(frames,selected,'请选择该视频的实际末帧');}if(['module','change_scope','source_video_asset_id'].includes(e.target.name))syncWorkScope();});
-document.addEventListener('submit',async e=>{const f=e.target;if(!['work-form','import-form','snapshot-form','asset-reject-form'].includes(f.id))return;e.preventDefault();const fd=new FormData(f),submit=f.querySelector('[type=submit]');if(submit)submit.disabled=true;try{if(f.id==='asset-reject-form'){const note=String(fd.get('note')||'').trim();if(note.length<8)throw Error('请填写至少8字的具体停用原因。');await api('/assets/'+encodeURIComponent(f.dataset.id)+'/reject','POST',{note});$('#dialog').close();await refresh();await preview(f.dataset.id);return toast('素材已停用，原文件和历史记录保留。');}if(f.id==='work-form'){const data=workPayload(f,fd);const w=f.dataset.id?await api('/works/'+f.dataset.id,'PATCH',data):await api('/works','POST',data);route='tasks';selected=w.id;toast('任务已保存。');}else if(f.id==='import-form'){const data=Object.fromEntries(fd);data.tags=String(data.tags||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean);delete data.file;const file=fd.get('file');if(file&&file.size){if(file.size>5*1024*1024)throw Error('上传文件请控制在5MB以内；较大文件可填写项目原路径。');const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(file);});await api('/upload','POST',{...data,name:file.name,base64});}else if(data.path)await api('/assets','POST',data);else if(data.content)await api('/notes','POST',data);else throw Error('请选择文件、填写原路径或保存笔记。');route='library';selected=null;category=search=methodFilter='';toast('已入库，原始证据和验证状态仍需核查。');}else if(f.id==='snapshot-form'){const saved=await api('/snapshots','POST',readSnapshot(fd));if(route==='assistant')mountAssistant?.afterSave(saved);toast('数据快照已保存，缺失值保持未知。');}$('#dialog').close();await refresh();}catch(err){if(f.id==='snapshot-form')metricError(f,err);else toast(err.message);if(submit)submit.disabled=false;}});
+document.addEventListener('submit',async e=>{const f=e.target;if(!['work-form','import-form','snapshot-form','asset-reject-form'].includes(f.id))return;e.preventDefault();const fd=new FormData(f),submit=f.querySelector('[type=submit]');if(submit)submit.disabled=true;try{if(f.id==='asset-reject-form'){const note=String(fd.get('note')||'').trim();if(note.length<8)throw Error('请填写至少8字的具体停用原因。');await api('/assets/'+encodeURIComponent(f.dataset.id)+'/reject','POST',{note});$('#dialog').close();await refresh();await preview(f.dataset.id);return toast('素材已停用，原文件和历史记录保留。');}if(f.id==='work-form'){const data=workPayload(f,fd);const w=f.dataset.id?await api('/works/'+f.dataset.id,'PATCH',data):await api('/works','POST',data);route='tasks';selected=w.id;toast('任务已保存。');}else if(f.id==='import-form'){const data=Object.fromEntries(fd);data.tags=String(data.tags||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean);delete data.file;const file=fd.get('file');if(file&&file.size){if(file.size>5*1024*1024)throw Error('上传文件请控制在5MB以内；较大文件可填写项目原路径。');const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(file);});await api('/upload','POST',{...data,name:file.name,base64});}else if(data.path)await api('/assets','POST',data);else if(data.content)await api('/notes','POST',data);else throw Error('请选择文件、填写原路径或保存笔记。');route='library';selected=null;category=search=methodFilter='';toast('已入库，原始证据和验证状态仍需核查。');}else if(f.id==='snapshot-form'){const saved=await api('/snapshots','POST',readSnapshot(fd));if(route==='assistant'||agentPanel.open)mountAssistant?.afterSave(saved);toast('数据快照已保存，缺失值保持未知。');}$('#dialog').close();await refresh();}catch(err){if(f.id==='snapshot-form')metricError(f,err);else toast(err.message);if(submit)submit.disabled=false;}});
 $('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog'))$('#dialog').close();});
 document.addEventListener('change', event => {
   if (!event.target.matches('#reference-source')) return;

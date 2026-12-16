@@ -18,8 +18,8 @@ export function integrationView(state,esc){
     <section class="surface"><h2>素材与经营数据</h2><p>公开版支持手动保存原始资料和发布数据。不会自动读取店铺、广告后台或本机文件。</p>
       <div class="actions"><button class="btn" data-action="import">导入素材</button><button class="btn" data-action="snapshot">记录发布数据</button></div>
     </section>
-    <section class="surface"><h2>飞书助手</h2><p>查作品和到期提醒，确认后可让模型分析。浏览器记录不会同步到飞书。</p>
-      <div class="actions"><button class="btn primary" data-route="assistant">打开助手</button><button class="btn" data-ux="example">查看审批示例</button></div>
+    <section class="surface"><h2>飞书连接</h2><p>打开机器人私聊，查看企业回调配置。</p>
+      <button class="btn" data-route="settings" data-section="feishu">查看飞书连接</button>
     </section>
     <details class="surface"><summary>工作环节 · ${units.length} 项</summary>${units.map(u=>`<article class="topic"><strong>${esc(u.name||u.id)}</strong><small>${esc(u.components?.map(c=>c.name).join(' · '))}</small></article>`).join('')}</details>
    </div>`;

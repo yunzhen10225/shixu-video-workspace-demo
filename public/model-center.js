@@ -54,7 +54,7 @@ export function createCenter({esc,icon,modal,toast,getState}){
   return `<section class="surface mc-panel"><div class="between"><h2>服务连接</h2>${action('refresh','刷新状态')}</div>
    ${table(['用途',isAdmin()?'默认模型与计费账号':'默认模型','接入状态',isGuest()?'当月记录':isAdmin()?'单次预留':'单次用量',...(isAdmin()?['已登记实付']:[]),'操作'],rows)}
    <p class="mc-note">已配置表示服务端已设置凭据。实际调用请查看用量明细。${isGuest()?'暂停及次数限制仅在此浏览器生效。':''}</p></section>
-   <div class="mc-links"><button data-route="assistant">${icon('link')}<span><b>飞书助手</b><small>查作品、看复盘提醒或发起创作</small></span>${icon('right')}</button>
+   <div class="mc-links"><button data-route="settings" data-section="feishu">${icon('link')}<span><b>飞书连接</b><small>打开机器人私聊或查看企业回调</small></span>${icon('right')}</button>
    <a href="http://127.0.0.1:8765/?models=1" target="_blank" rel="noopener noreferrer">${icon('device')}<span><b>本机模型管理</b><small>查看本机视频、配音与转写记录</small></span>${icon('right')}</a></div>`;
  }
  function usage(){
@@ -125,7 +125,7 @@ export function createCenter({esc,icon,modal,toast,getState}){
    if(kind==='tab'||kind==='list'){tab=kind==='list'?'usage':id;filter=kind==='list'?id:'';limit=30;draw();return}
    if(key==='more'){limit+=30;draw();return}
    if(key==='login'){
-     if(!data.team)return modal('团队接入',`<p>本站尚未连接团队账本。当前用量仅保存在此浏览器，无法跨设备分配额度。</p><p class="hint">管理员需在部署端配置共享存储、管理凭据与成员身份。请勿在网页填写模型密钥。</p><div class="form-foot"><button class="btn" data-route="assistant">查看飞书助手</button><button class="btn primary" data-close>知道了</button></div>`);
+     if(!data.team)return modal('团队接入',`<p>本站尚未连接团队账本。当前用量仅保存在此浏览器，无法跨设备分配额度。</p><p class="hint">管理员需在部署端配置共享存储、管理凭据与成员身份。请勿在网页填写模型密钥。</p><div class="form-foot"><button class="btn" data-route="settings" data-section="feishu">查看飞书连接</button><button class="btn primary" data-close>知道了</button></div>`);
      return show('连接工作区','<label class="field">工作区访问凭据<input type="password" name="code" autocomplete="off" minlength="24" maxlength="256" required></label><p class="hint">连接只在当前页面有效，作品仍会保存在此浏览器。请使用个人设备，勿输入模型 API 密钥。</p>',f=>fetchData(null,String(f.get('code')).trim()),'连接');
    }
    if(isAdmin()&&!newest()&&kind!=='bill')return toast('请回到本月调整团队设置。');

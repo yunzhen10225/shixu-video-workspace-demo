@@ -1,6 +1,7 @@
 import {parseBrief,tasks,excerpt,intent} from './brief.js';
 import {account,currentMonth} from './model-access.js';
 
+import {pageActions,workspaceAction,workspaceButton} from './workspace-actions.js';
 import {createAgent} from './agent-view.js';
 
 const examples={
@@ -9,30 +10,25 @@ const examples={
  breakdown:'拆解这段商品视频的开场、卖点和下单理由。画面和字幕如下：',
  review:'请对比两条视频的开头，判断下一条要改什么。发布时间、播放和留存数据如下：'
 };
-export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotForm}){
+export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotForm,describe}){
  const root=document.createElement('section');
  root.className='mc fa';
- root.innerHTML=`<div class="page-title"><div><h1>飞书助手</h1><p>查询当前浏览器里的作品，或发起创作任务。</p></div><div class="actions"><button class="btn" data-route="models">${icon('models')} 模型与用量</button></div></div>
- <div class="fa-layout"><section class="surface fa-main"><div class="between"><h2>拾序 Agent</h2><button type="button" id="fa-clear" class="small-link">新对话</button></div>
+ root.innerHTML=`<div class="page-title"><h1>拾序 Agent</h1><div class="actions"><button class="btn" data-route="models">${icon('models')} 模型与用量</button></div></div>
+ <div class="fa-layout"><section class="surface fa-main"><div class="between"><h2 id="fa-context">工作台对话</h2><button type="button" id="fa-clear" class="small-link">新对话</button></div>
  <div id="fa-conversation" aria-live="polite"></div>
- <form id="fa-form"><div class="tabs"><button type="button" data-assist="lookup">问助手</button>${Object.entries(tasks).map(([k,t])=>`<button type="button" data-assist="${k}">${t}</button>`).join('')}</div>
+ <form id="fa-form"><div class="tabs"><button type="button" data-assist="lookup">问拾序</button>${Object.entries(tasks).map(([k,t])=>`<button type="button" data-assist="${k}">${t}</button>`).join('')}</div>
  <label for="fa-input" class="fa-label">任务要求</label>
  <textarea id="fa-input" rows="3" maxlength="1800" required></textarea>
  <div class="between"><button type="button" id="fa-example" class="small-link">填入示例</button><button type="submit" class="btn primary"><span id="fa-label">发送</span> ${icon('arrow')}</button></div>
  </form></section>
- <aside class="stack"><section class="surface" id="fa-follow"></section><section class="surface"><div class="mc-desc"><i>${icon('link')}</i><h2>在飞书中使用</h2></div>
- <div id="fa-connect" role="status">正在检查配置…</div></section>
- <section class="surface"><h2>最近对话</h2><div id="fa-recent"></div></section>
- <details class="surface"><summary>企业接入</summary><p>管理员在飞书开放平台配置私聊消息和交互卡片回调，并在服务端绑定员工身份和额度。</p>
- <a href="https://open.feishu.cn/app" target="_blank" rel="noopener noreferrer" class="small-link">打开飞书开放平台 ↗</a>
- <p>企业回调地址</p><code>https://shixu-demo-live.vercel.app/api/feishu/events</code>
- <button type="button" class="small-link" id="fa-copy">复制回调地址</button></details></aside></div>`;
+ <aside class="stack"><section class="surface" id="fa-follow"></section><section class="surface"><h2>最近创作</h2><div id="fa-recent"></div></section>
+ <section class="surface fa-shortcuts"><h2>常用操作</h2><div class="actions">${pageActions.assistant.map(workspaceButton).join('')}</div></section></aside></div>`;
  const $=s=>root.querySelector('#fa-'+s),input=$('input');
  let kind='lookup',draft=null,activeId='',running=false,price=null;
- let followUp='';
+ let followUp='',command=null,scope='',here='';
  const recent=()=>getState().works.filter(w=>w.assistant===true);
- const agent=createAgent({esc,icon,api,refresh,getState,root,snapshotForm,price:()=>price,draw:()=>draw()});
- const clear=()=>{followUp='';activeId='';draft=null;kind='lookup';input.value='';agent.reset()};
+ const agent=createAgent({esc,icon,api,refresh,getState,root,snapshotForm,describe,price:()=>price,draw:()=>draw()});
+ const clear=()=>{command=null;followUp='';activeId='';draft=null;kind='lookup';input.value='';agent.reset()};
  const draw=()=>{
    const lookup=agent.render();
    $('label').textContent=kind==='lookup'?'发送':'预览任务卡';
@@ -45,10 +41,12 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
    const w=list.find(w=>w.id===activeId);
    const r=w&&getState().results.find(r=>r.workId===w.id);
    $('recent').innerHTML=list.slice(0,6).map(w=>`<button class="fa-history" data-history="${esc(w.id)}"><b>${esc(w.title)}</b><small>${esc(tasks[w.module]||'作品')} · ${w.status==='running'?'运行中':w.status==='draft'?'草稿':'查看结果'}</small></button>`).join('')||'<p>在这里提交的任务会保存在当前浏览器的作品列表里。</p>';
-   $('conversation').innerHTML=draft?
+   $('conversation').innerHTML=command?
+    `<div class="fa-ask">${esc(command.text)}</div><section class="fa-card"><h3>接下来可以在这里操作</h3><div class="actions">${workspaceButton(command.key)}</div></section>`:
+    draft?
     `<section class="fa-card"><div class="between"><h3>${esc(tasks[draft.module])} · 待确认</h3><button class="small-link" id="fa-edit">修改要求</button></div>
       <p>${esc(draft.brief)}</p><small>${esc(draft.market)} · ${esc(draft.platform)} ${draft.module==='script'?' · '+draft.creative_requirements.max_duration_seconds+' 秒':''}</small>
-      <div class="between"><small>${price==null?'仅调用文字模型，不发送飞书消息。':'本次占用 '+price+' 点'}</small><button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button></div></section>`:
+      <div class="between"><small>${price==null?'确认后调用一次文字模型。':'本次占用 '+price+' 点'}</small><button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button></div></section>`:
     w?`<div class="fa-ask">${esc(w.brief)}</div>
       <section class="fa-card"><div class="between"><h3>${esc(tasks[w.module]||'作品')} · ${w.status==='running'?'正在生成':r?.failed?'未完成':r?'已返回':'已保存'}</h3>
       <div class="actions"><button type="button" class="small-link" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button><button class="small-link" data-work="${esc(w.id)}">打开作品 ${icon('right')}</button></div></div>
@@ -73,6 +71,12 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
    e.preventDefault();
    if(running||agent.busy()||!input.value.trim())return;
    try{
+     const key=kind==='lookup'&&workspaceAction(input.value);
+     command=null;
+     if(key){
+       const text=input.value.trim();
+       clear();command={key,text};draw();return;
+     }
      const module=kind==='lookup'?intent(input.value):kind;
      if(module==='lookup'){
        agent.question(input.value.trim());activeId='';followUp='';draft=null;input.value='';
@@ -88,9 +92,12 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
    }
  };
  $('example').onclick=()=>{followUp='';input.value=examples[kind]||examples.script;input.focus()};
- $('clear').onclick=()=>{if(!running&&!agent.busy()){clear();draw();input.focus()}};
+ $('clear').onclick=()=>{if(!running&&!agent.busy()){clear();scope=here;
+     if(here){$('context').textContent='当前作品';agent.showWork(here)}
+     draw();input.focus()}};
  root.addEventListener('click',e=>{
    const b=e.target.closest('button');if(!b||running||agent.busy())return;
+   if(b.dataset.agent!=null||b.dataset.assist||b.dataset.history)command=null;
    if(b.dataset.agent!=null){
      if(activeId){activeId='';followUp='';kind='lookup';input.value=''}
      return agent.execute(b.dataset.agent);
@@ -98,25 +105,28 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
    if(b.dataset.assist){followUp='';kind=b.dataset.assist;draw()}
    if(b.dataset.history){agent.reset();followUp='';activeId=b.dataset.history;draft=null;input.value='';draw()}
  });
- $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(root.querySelector('code').textContent);toast('已复制回调地址')}catch{toast('请选中回调地址复制')}};
- const mount=(node,entry)=>{
+ const mount=(node,entry,context={})=>{
    if(!node)return;
+   const next=context.workId??scope;
+   here=context.workId||'';
+   if(!agent.busy()&&!running&&!agent.confirming()&&!draft&&!input.value.trim()){
+     if(next&&next!==scope)entry={workId:next};
+     else if(next!==scope&&!entry)clear();
+     scope=next;
+   }
+   $('context').textContent=next!==scope?'上次对话 · 尚未完成':here?'当前作品':context.title||'工作台对话';
    if(!agent.busy()&&!running&&entry){
      clear();
      if(entry==='queue')agent.showQueue();
      if(entry==='example')agent.showExamples();
-     if(entry.workId)agent.showWork(entry.workId);
+     if(entry.workId){scope=entry.workId;agent.showWork(entry.workId);}else scope='';
    }
    node.append(root);draw();
    account(currentMonth()).then(data=>{
      if(!node.isConnected)return;
-     const {configured,url}=data.feishu;
      price=data.role==='member'?data.rules.stage.points:null;
-     $('connect').innerHTML=`<p>${configured?'服务器已配置飞书回调。请在机器人私聊中发送「脚本」和需求，核对后提交。':'企业回调尚未接通。可先用左侧窗口完成任务，消息不会同步到飞书。'}</p>
-     ${url?`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">打开拾序机器人 ↗</a>`:''}
-     <small>仅有应用权限的企业成员可打开。</small>`;
      if(draft||agent.confirming())draw();
-   }).catch(()=>{$('connect').textContent='暂时无法核对飞书配置。'});
+   }).catch(()=>{price=null});
  };
  mount.afterSave=s=>{clear();agent.afterSave(s)};
  return mount;

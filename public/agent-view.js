@@ -11,7 +11,7 @@ const label=s=>s.video_id.replace(/^TT-US-\d+-/,'').replace(/-(Hook[A-C]|Pacing\
 const pointer=row=>({mode:'one',workId:row.workId,resultId:row.resultId,videoId:row.videoId,focus:'sales'});
 const demoAsk='拿演示数据看看，哪条视频值得复查？';
 
-export function createAgent({getState,esc,api,refresh,icon,snapshotForm,root,draw,price}){
+export function createAgent({getState,esc,api,refresh,icon,snapshotForm,describe,root,draw,price}){
   let current=saved(), preview=null, reply=null, error='',running=false,actions=[],list=[];
   root.addEventListener('submit',event=>{
     if(event.target.id!=='ag-answer')return;
@@ -170,13 +170,27 @@ export function createAgent({getState,esc,api,refresh,icon,snapshotForm,root,dra
     actions=[];list=[];
     root.querySelector('#fa-follow').innerHTML=`<div class="between"><h2>复盘提醒</h2>${button('全部查看',()=>show({mode:'queue'},'查看复盘提醒'),'small-link')}</div>
       ${rows.length?rowsHtml(state,(todo.length?todo:rows.filter(r=>r.status==='waiting')).slice(0,2))||'<p>已关联的视频均有复盘记录。</p>':'<p>暂无关联视频。登记发布数据后，打开工作台就能看到到期提醒。</p>'}`;
-    if(!current)return `<div class="fa-welcome"><i>${icon('chat')}</i><h2>今天想查哪条视频？</h2>
-      <p>我能查这台电脑上保存的发布数据，也能帮你写脚本、做调研。</p>
+    if(current?.mode==='progress'){
+      const work=state.works.find(w=>w.id===current.workId);
+      if(!work)return '<section class="fa-card">请重新选择作品。</section>';
+      const step=describe(work);
+      const editing=step.group==='draft'||step.group==='todo';
+      const next=step.title==='草稿'?'先确认任务要求和素材，再从作品里运行本轮。':step.title==='待确认'?'先在作品里处理待确认事项。':'下一步可以在作品里'+step.action+'。';
+      return `<section class="fa-card"><h3>${esc(work.title)}</h3><small>${esc(step.stage)} · ${esc(step.title)}</small>
+        <p>${esc(next)}${work.module==='script'?'当前没有可核对发布数据的脚本版本。':''}</p><div class="actions">
+        ${editing?`<button type="button" class="btn small primary" data-action="edit" data-id="${esc(work.id)}">修改要求</button>`:''}
+        <button type="button" class="btn small" data-work="${esc(work.id)}">打开作品</button></div></section>`;
+    }
+    if(!current)return `<div class="fa-welcome"><i>${icon('chat')}</i><h2>今天想做什么？</h2>
+      <p>可以查作品、写脚本，或直接说「导入素材」「查看用量」。</p>
       <div class="actions">${button('用演示数据试试',()=>show({mode:'examples'},demoAsk),'btn primary')}${button('查我的作品',()=>show({mode:'choose'},'选择作品'),'btn')}</div></div>`;
     const card=current.mode==='examples'?examples(state):['queue','choose'].includes(current.mode)?picker(state,rows):inspect(state,rows);
     return `<div class="fa-ask">${esc(current.question)}</div>${card}`;
   }
   function question(text){
+    if(current?.mode==='progress'&&/这条|这个|这版|下一步|进度|卡在哪|怎么做|进展|到哪|为什么不出单/.test(text)&&!/其他|演示|示例|全部|到期/.test(text)){
+      select({mode:'progress',workId:current.workId},text);return;
+    }
     const which=text.trim().match(/^(?:选|看|第)?([1-9一二三四五六七八九])(?:条|个|号)?[。？]?$/)?.[1];
     const i=Number(which)||' 一二三四五六七八九'.indexOf(which);
     if(which&&list[i-1]){
@@ -190,6 +204,7 @@ export function createAgent({getState,esc,api,refresh,icon,snapshotForm,root,dra
     showWork:id=>{
       const rows=scan(getState()).filter(r=>r.workId===id);
       const script=getState().results.find(r=>r.workId===id&&r.module==='script'&&!r.stale&&!r.failed);
+      if(!script&&!rows.length){select({mode:'progress',workId:id},'查看当前作品');return}
       if(script&&!rows.some(r=>r.resultId===script.id))rows.push({workId:id,resultId:script.id});
       select(rows.length===1?pointer(rows[0]):{mode:'choose',choices:rows,matched:rows.length},'核查这件作品的发布记录');
     },
