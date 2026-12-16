@@ -86,7 +86,7 @@ function direction(w,action,fromSelection){
 
 function revise(w,hook){
   const r=active(ctx.getState(),w,'script'), sc=r.structured;
-  const content=hook?field('hook','新首句','','只替换首镜口播，正文、画面和时间保持不变',true):field('seconds','总秒数',sc.duration_seconds,'',true)+sc.shots.map((sh,i)=>`<fieldset><legend>${h(sh.id||i+1)}</legend>${field('time_range'+i,'起止时间',sh.time_range,'0–3s',true)}${field('visual'+i,'画面',sh.visual,'',true,true)}${field('voiceover'+i,'口播',sh.voiceover,'可留空',false,true)}${field('visible_result'+i,'可见结果',sh.visible_result)}</fieldset>`).join('');
+  const content=hook?field('hook','新首句','','只替换首镜口播，正文、画面和时间保持不变',true):field('seconds','总秒数',sc.duration_seconds,'',true)+sc.shots.map((sh,i)=>`<fieldset><legend>${h(sh.id||i+1)}</legend>${field('time_range'+i,'起止时间',sh.time_range,'0–3s',true)}${field('visual'+i,'画面',sh.visual,'',true,true)}${field('voiceover'+i,'口播',sh.voiceover,'可留空',false,true)}${field('visible_result'+i,'可见结果',sh.visible_result)}${field('sfx'+i,'音效与现场声',sh.sfx,'无音效可留空')}</fieldset>`).join('');
   ctx.modal(hook?'只换前三秒':'修改分镜',form(hook?'hook':'edit',w.id,`<input type="hidden" name="result_id" value="${h(r.id)}">${content}<p class="hint">保留 v${r.revision}。保存后按新版本重新检查，原制作单留在历史中。</p>`,'另存为新版本'));
 }
 function feedback(w){
@@ -140,7 +140,7 @@ export function renderDesk(state,w,module,r){
     ${module==='review'&&rev?.next_action?`<p>建议下一步 · ${h(({research:'回查需求',script:'修改脚本',pause:'暂停并补证'})[rev.next_action]||'核对依据')}</p>`:''}
     ${module==='review'&&rev?`<div class="desk-actions">${button('research','第 2 轮 · 回查需求',w.id)}${button('expand','第 3 轮 · 扩人群',w.id)}${rev.lesson?.text&&r.strategy?.reviewEvidence?.footage?button('lesson','审核候选标准',w.id):''}</div>${rev.lesson?.text?`<p>候选做法 · ${h(rev.lesson.text)}</p>`:''}`:''}
     ${module==='breakdown'&&Array.isArray(rev?.components)?rev.components.map((x,i)=>`<div class="method-row"><span><strong>${h(kinds[x.kind])} · ${h(x.title)}</strong><br>${h(x.text)}</span>${button('component','收藏',w.id,false,'data-index="'+i+'"')}</div>`).join(''):''}
-    <details><summary>${attached.length?'本轮提供给 AI 的方法':'建议参考'} · ${refs.length} 张</summary>${refs.map(m=>methodCard(m)).join('')}<div class="desk-actions">${button('methods','全部方法')}${button('bank','素材与标准')}</div></details>
+    <details><summary>${attached.length?(r?.mode==='manual'?'原稿使用的方法':'本轮提供给 AI 的方法'):'建议参考'} · ${refs.length} 张</summary>${refs.map(m=>methodCard(m)).join('')}<div class="desk-actions">${button('methods','全部方法')}${button('bank','素材与标准')}</div></details>
   </section>`;
 }
 export function initDesk(context){
@@ -177,7 +177,7 @@ export function initDesk(context){
       let next=id;
       if(action==='collect')await send(v);
       if(action==='edit'){
-        const shots=[...f.querySelectorAll('fieldset')].map((_,i)=>Object.fromEntries(['time_range','visual','voiceover','visible_result'].map(k=>[k,v[k+i]])));
+        const shots=[...f.querySelectorAll('fieldset')].map((_,i)=>Object.fromEntries(['time_range','visual','voiceover','visible_result','sfx'].map(k=>[k,v[k+i]])));
         await send({result_id:v.result_id,seconds:v.seconds,shots});
       }
       if(action==='hook')await ctx.api('/works/'+id+'/adopt-hook','POST',{result_id:v.result_id,hook_line:v.hook});

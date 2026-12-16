@@ -561,6 +561,7 @@ refresh().then(async () => {
     return;
   }
   const methods = params.get('methods');
+  if(methods==='knowledge'){document.querySelector('[data-desk=methods]')?.click();return;}
   if (methods === 'all' || Object.hasOwn(state.creative_method_roles ?? {}, methods)) {
     route = 'library';
     methodFilter = methods;

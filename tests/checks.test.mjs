@@ -157,3 +157,17 @@ test('checks the production cue even when a material reference appears first', (
   assert.match(r.errors.join(' '),/S2.+时间与脚本不一致/);
   assert.match(r.warnings.join(' '),/S1.+拍摄动作/);
 });
+
+test('配件必须在同款证据里出现，口播、画面和音效都要检查',()=>{
+  const sc={duration_seconds:3,shots:[{id:'S1',time_range:'0-3s',voiceover:'Zip it up.',visual:'单手提起椅袋',sfx:'拉链合拢'}]};
+  const issue=proof=>checkScript(sc,{proof,max_wpm:180}).errors.join(' ');
+  assert.match(issue('可装入收纳袋'),/拉链/);
+  assert.match(issue('有拉链'),/单手提起/);
+  assert.doesNotMatch(issue('拉链袋，单手提起有实拍'),/单手提起|拉链/);
+  sc.shots[0].voiceover='See the bag.';
+  sc.shots[0].visual='展示袋子';
+  assert.match(issue('无拉链'),/音效.*拉链/);
+  sc.shots[0].sfx='现场同期声';
+  assert.equal(issue('布袋可装椅子'),'');
+  assert.ok(checkProduction({sections:[{bullets:['S1 实拍椅袋，特写拉链。']}]},sc,{}).errors.some(x=>x.includes('拉链')));
+});

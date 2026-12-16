@@ -56,6 +56,10 @@ function checkFocus(label, value, focus, warnings) {
 }
 const digits = {一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
 const properties = [
+  ['拉链', /拉链|拉锁|\b(?:zipper(?:s|ed)?|unzipp?ing|unzip|zip (?:it|the bag|up)|zips? (?:shut|closed))\b/i],
+  ['抽绳', /抽绳|束口绳|\bdrawstrings?\b/i],
+  ['肩带', /肩带|\bshoulder straps?\b/i],
+  ['单手提起', /(?:单手|一只手).{0,5}(?:提起|提走|拎起|拎走)|(?:carry|lift|pick up).{0,16}one[- ]hand|one[- ]handed (?:carry|lift)/i],
   ['单手收纳', /(?:单手|一只手).{0,6}(?:收拢|收纳|折起|装袋|收椅|折叠)|one[- ]hand(?:ed)?.{0,8}\b(?:fold|pack)|\b(?:fold|pack).{0,14}one[- ]hand/i],
   ['单手展开', /(?:单手|一只手).{0,6}(?:打开|展开|秒开|一甩)|one[- ]hand(?:ed)?.{0,8}(?:open|setup|unfold)|(?:unfold|open).{0,14}one[- ]hand/i],
   ['快速展开', /(?<![零一二两三四五六七八九十\d])秒(?:开|展开)|瞬间.{0,4}(?:打开|展开)|(?:open|unfold)s? instantly|instant(?:ly)? (?:setup|open)/i],
@@ -64,7 +68,7 @@ const properties = [
   ['防陷或防滑', /防陷|不陷入|不下陷|不会打滑|防滑|non[- ]slip|won['’]t sink/i],
   ['腰背支撑', /腰部.{0,6}支撑|腰背支撑|不塌腰|脊椎.{0,6}支撑|lumbar support|ergonomic support/i]
 ];
-const questionOrLimit = /[?？]|待核|待补|待测|未核|未测|未实测|未知|不确定|未经|没有证据|是否|能否|可否|不承诺|不宣称|不保证|尚无|不具备|不能|严禁|不要|不可|无法|未确认|待确认|尚未|未提供|没有|并非|\b(?:unknown|unverified|not|never|cannot|can['’]t|without)\b/i;
+const questionOrLimit = /[?？]|待核|待补|待测|未核|未测|未实测|未知|不确定|未经|没有证据|是否|能否|可否|不承诺|不宣称|不保证|尚无|不具备|不能|严禁|不要|不可|无法|未确认|待确认|尚未|未提供|没有|并非|无拉链|无肩带|无抽绳|不带|不含|不配备|未配备|\b(?:unknown|unverified|not|never|cannot|can['’]t|without)\b/i;
 const clauses = input => text(input).split(/[。!！;；，,\n]+|\.\s+|(?<=[?？])/u).filter(x => x && !questionOrLimit.test(x));
 function measureSubject(clause, unit) {
   if (unit === '秒') {
@@ -158,7 +162,7 @@ export function checkScript(script, options = {}) {
     if (wpm && wpm > limit) errors.push(`${id} 的 ${count} 词需要 ${wpm} 词/分。按 ${limit} 词/分，${seconds} 秒最多留 ${Math.floor(seconds * limit / 60 + 1e-7)} 词。`);
     if (!text(s.visual)) warnings.push(`${id} 未写画面动作，补上主体和动作。`);
     if (s.sab_layer === 'A' && !text(s.visible_result)) warnings.push(`${id} 缺少观众能亲眼看到的结果。`);
-    claims.push([id + ' 画面', s.visual], [id + ' 口播', lines[i]], [id + ' 可见结果', s.visible_result]);
+    claims.push([id + ' 画面', s.visual], [id + ' 口播', lines[i]], [id + ' 可见结果', s.visible_result], [id + ' 音效', s.sfx]);
   }
   const seconds = valid ? last / 1000 : 0;
   const wpm = useChars ? null : speed(words,seconds);
@@ -192,6 +196,13 @@ export function checkProduction(production, script, options = {}) {
   const lines = list(production?.sections).flatMap(sec=>list(sec?.bullets).map(text)).filter(Boolean);
   if (!lines.length) errors.push('缺少制作明细，请逐镜补齐拍摄动作与素材分工。');
   const full = lines.join('\n');
+  // A production instruction can introduce an unsupported mechanism even when the script is clean.
+  for (const line of lines) {
+    if (!/拉链|拉锁|抽绳|束口绳|肩带|zipper|zip it|drawstring|shoulder strap/i.test(line)) continue;
+    const missing = [];
+    checkClaims([['制作单',line]], options.proof, missing, []);
+    errors.push(...missing.filter(msg=>/「(?:拉链|抽绳|肩带)」/.test(msg)));
+  }
   const live = /(?<!无需|不用|没有|缺少|不做|无|不)实拍|真人拍摄|现场拍摄|实录|原片|live[- ]action|real footage/i;
   const ai = /\bAI\b|生成图|合成|垫图/i;
   if (!live.test(full)) warnings.push('请注明哪些商品动作需实拍，或说明为何本片无需实拍。');
