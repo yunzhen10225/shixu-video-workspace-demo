@@ -83,7 +83,7 @@ const markup=`<div class="page-title"><div><h1>拆解与复刻</h1><p id="rm-wor
     </div>
     <small id="rm-reason"></small>
     <p id="rm-status" role="status" aria-live="polite"></p>
-    <small class="rm-privacy">本机准备需启动拾序桌面版。准备和导出均不扣费，生成前另行确认。</small>
+    <small class="rm-privacy">本机准备需启动拾序桌面版。准备和导出均不扣费，生成前另行确认。<button type="button" class="small-link" data-route="models">模型与用量</button></small>
   </section>
 </div>`;
 

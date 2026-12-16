@@ -13,13 +13,13 @@ export function integrationView(state,esc){
   return `<div class="stack">
     <section class="surface"><h2>创作与分析</h2>
      <p>在作品里运行调研、生成脚本、准备分镜和复盘。需要首帧图时，在已有脚本的作品中展开「视频首帧」。</p>
-     <div class="actions"><button class="btn primary" data-route="tasks">查看作品</button><button class="btn" data-home-module="score">脚本盲评</button></div>
+     <div class="actions"><button class="btn primary" data-route="tasks">查看作品</button><button class="btn" data-home-module="score">脚本盲评</button><button class="btn" data-route="models">模型与用量</button></div>
     </section>
     <section class="surface"><h2>素材与经营数据</h2><p>公开版支持手动保存原始资料和发布数据。不会自动读取店铺、广告后台或本机文件。</p>
       <div class="actions"><button class="btn" data-action="import">导入素材</button><button class="btn" data-action="snapshot">记录发布数据</button></div>
     </section>
-    <section class="surface"><h2>飞书审批示例</h2><p>仅在当前浏览器演示确认和退回，不会发送消息或发布视频。</p>
-      <button class="btn" data-ux="example">查看示例</button>
+    <section class="surface"><h2>飞书助手</h2><p>输入需求，确认任务卡后查看结果。审批示例仅在本浏览器演示。</p>
+      <div class="actions"><button class="btn primary" data-route="assistant">打开助手</button><button class="btn" data-ux="example">查看审批示例</button></div>
     </section>
     <details class="surface"><summary>工作环节 · ${units.length} 项</summary>${units.map(u=>`<article class="topic"><strong>${esc(u.name||u.id)}</strong><small>${esc(u.components?.map(c=>c.name).join(' · '))}</small></article>`).join('')}</details>
    </div>`;

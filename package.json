@@ -7,5 +7,8 @@
   "scripts": {
     "export:local": "node --disable-warning=ExperimentalWarning scripts/export-demo.mjs",
     "dev": "node scripts/dev-server.mjs"
+  },
+  "dependencies": {
+    "@vercel/functions": "^4.0.1"
   }
 }

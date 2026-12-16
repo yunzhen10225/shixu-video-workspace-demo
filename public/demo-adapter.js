@@ -1,3 +1,4 @@
+import {modelRequest} from './model-access.js';
 import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,active,prepare} from './flow.js';
 (() => {
   const STORAGE_KEY = 'shixu_demo_state_v1';
@@ -88,7 +89,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
 
     // Allow real serverless /api/demo/* routes to hit backend
     if (path.startsWith('/api/demo/')) {
-      return origFetch(input, init);
+      return modelRequest(input, init);
     }
 
     if (!path.startsWith('/api/')) {
@@ -247,7 +248,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
       saveState(true);
       try {
         const payload=prepare(state,work);
-        const resp = await origFetch('/api/demo/run-stage', {
+        const resp = await modelRequest('/api/demo/run-stage', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(payload)
@@ -310,6 +311,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
     if (path === '/api/works' && method === 'POST') {
       const w = {
         id: 'work-live-' + Math.random().toString(16).slice(2, 10),
+        assistant: body.assistant===true,
         title: body.title || '新产品任务',
         brief: body.brief || '',
         market: body.market || '美国 (US)',
@@ -625,7 +627,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
       btn.textContent = '盲评计算中…';
       out.innerHTML = '<div class="note">正在检查脚本并按七个维度评分…</div>';
       try {
-        const res = await origFetch('/api/demo/score', {
+        const res = await modelRequest('/api/demo/score', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ title: workTitle || 'TWSITTE 登山杖脚本', script })
@@ -781,7 +783,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
     let liveScoreCache = null;
     let committedToWorkspace = false;
 
-    const stepLabels = ['抓美区痛点', '3版A/B脚本', '7维盲评把关', 'Cloudflare出片', '飞书审批发布', '72h复盘入库'];
+    const stepLabels = ['抓美区痛点', '3版A/B脚本', '7维盲评把关', 'Cloudflare出片', '飞书审批示例', '72h复盘入库'];
 
     function renderFlow() {
       const stepsHtml = stepLabels.map((lbl, idx) => {
@@ -951,7 +953,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         b.disabled = true;
         b.textContent = '盲评接口计算中…';
         try {
-          const r = await origFetch('/api/demo/score', {
+          const r = await modelRequest('/api/demo/score', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ title: currentData.name, script: currentData.hooks[0].vo + ' Close-up weight test and tap orange cart below!' })

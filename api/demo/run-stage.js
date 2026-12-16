@@ -1,3 +1,4 @@
+import { metered } from '../../lib/center.mjs';
 import { checkScript } from '../../public/checks.js';
 import { recommendMethods } from '../../public/methods.js';
 import { readStrategy, buildContext, quoteEvidence, applyResearchLimits, enrichSections, stageError } from '../../lib/stage.mjs';
@@ -443,7 +444,7 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt, useSearch }
   const webSearchQueries = Array.isArray(cand?.groundingMetadata?.webSearchQueries)
     ? cand.groundingMetadata.webSearchQueries
     : [];
-  return { text, sources, webSearchQueries, finishReason:cand?.finishReason };
+  return { usage:data.usageMetadata, text, sources, webSearchQueries, finishReason:cand?.finishReason };
 }
 
 async function callOpenAICompat({ apiKey, baseUrl, model, systemPrompt, userPrompt }) {
@@ -464,16 +465,17 @@ async function callOpenAICompat({ apiKey, baseUrl, model, systemPrompt, userProm
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) throw Object.assign(new Error(data.error?.message || 'LLM'), {status:resp.status});
-  return { text: data.choices?.[0]?.message?.content?.trim() || '', sources: [], webSearchQueries: [] };
+  return { usage:data.usage,text: data.choices?.[0]?.message?.content?.trim() || '', sources: [], webSearchQueries: [] };
 }
 
-export default async function handler(req, res) {
+export default metered('stage',handler);
+export async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
 
   const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'anon').split(',')[0].trim();
   if (!allowIp(ip)) {
-    return res.status(429).json({ error: '今日体验次数已达上限（20次/天），请明天再试。' });
+    return res.status(429).json({ localLimit:true,error: '今日体验次数已达上限（20次/天），请明天再试。' });
   }
 
   const startedAt = Date.now();
@@ -752,6 +754,7 @@ async function fetchRealScenePhotos(query) {
 
     return res.status(200).json({
       mode: 'live_ai',
+      usage:out.usage||null,
       model: usedModel,
       grounded_count: groundedSources.length,
       search_queries: out.webSearchQueries || [],

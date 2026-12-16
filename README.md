@@ -22,9 +22,25 @@
 
 桌面版 0.7 的制作页面需加载 companion/receiver.js，复刻模块需用 companion/web-timeline.mjs 的 webTimeline 将 params.webCuts 转为片段内时间表，并在 /api/health 返回 webTimeline 为 true。运行中的旧版服务若检测到不同切点，接收窗口会将网页切点写入复刻要求，本机时间表只供核对。公开站本身不托管本机服务。
 
+## 模型与用量
+
+[API 接入和用量明细](https://shixu-demo-live.vercel.app/?view=models)展示实际配置。未启用团队时，只汇总当前浏览器收到的新回执。按服务暂停和月度次数上限仅对该浏览器生效。清除浏览器数据会重置记录。未返回的 Token 和未登记的实付均留空。Hypit 由桌面版单独管理，网页准备和导出不发起视频扣费。
+
+团队部署在服务端设置 `SHIXU_REDIS_URL`、`SHIXU_REDIS_TOKEN`（支持 GET、SET、EVAL 的 HTTPS Redis REST 接口）和 `SHIXU_ADMIN_TOKEN`。也可使用 Vercel KV 或 Upstash 的 REST 地址与令牌变量。`SHIXU_MEMBER_TOKENS` 是成员编号到访问凭据的 JSON 对象，成员和管理员分别使用不同的 24–256 位随机可见 ASCII 凭据。可用 `SHIXU_TEXT_ACCOUNT` 和 `SHIXU_IMAGE_ACCOUNT` 指定管理员可见的计费账号别名。凭据和别名分开配置，别名不得包含密钥。
+
+通过「团队接入」连接后先配置单次预留与点数，再设置月度预算和成员额度。开启团队后默认仅限成员和管理员调用，显式设置 `SHIXU_GUEST_MODE=demo` 才允许访客共用预算。每月按北京时间计算。预算按已登记实付和未结算的预留拦截，服务商实际费用由管理员对账录入。失败或状态未知的调用核实未扣费后登记 0 元，释放其预留及点数。工作区凭据仅在页面内存中使用，作品仍保存在浏览器里。
+
+## 飞书助手
+
+[工作台对话](https://shixu-demo-live.vercel.app/?view=assistant)和机器人私聊各自保留结果。网站展示机器人会话链接和回调配置状态，配置状态无法证明飞书已授权或消息已投递。网站不会将输入自动转发到飞书。
+
+企业自建应用需启用机器人、接收私聊消息与发送消息权限。将消息事件 `im.message.receive_v1` 和卡片回调 `card.action.trigger` 的 2.0 加密请求都发送至 `https://shixu-demo-live.vercel.app/api/feishu/events`。服务端设置 `FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_TENANT_KEY`、`FEISHU_VERIFICATION_TOKEN`、`FEISHU_ENCRYPT_KEY`。`SHIXU_FEISHU_MEMBERS` 是应用内员工 open_id 到团队成员编号的 JSON 对象。先开通团队账本并分配成员点数，再对指定成员验证收发。
+
+在机器人私聊里发送「脚本」「调研」「拆解」「复盘」加空格和需求。确认卡有效 30 分钟，补充要求后先重新预览。只在本人确认后调用文字模型，结果返回私聊。确认时的草稿暂存 30 分钟，用量账本不存正文。机器人不发布视频，也不提交付费视频生成。
+
 ## 运行与部署
 
-- 使用 Node.js 22 或更新版本。用 `node --test tests/*.test.mjs` 运行本地测试，模型调用使用模拟响应。
-- 用 `npm run dev` 在 http://127.0.0.1:4173 预览页面。预览服务器只代理评分，其他云端功能需要部署。
+- 使用 Node.js 22 或更新版本，先执行 `npm ci`。用 `node --test tests/*.test.mjs` 运行本地测试，模型和飞书调用使用模拟响应。
+- 用 `npm run dev` 在 http://127.0.0.1:4173 预览。预览服务支持模型中心、文字、评分和首帧接口，配置模型后可能产生费用。飞书回调需部署。
 - 在 Vercel 导入仓库，使用 Other 框架，静态目录选 `public`。保留项目根目录的 API 和 lib 文件。
 - 文字阶段使用服务端环境变量 GEMINI_API_KEY，可通过 GEMINI_MODEL 指定模型。也支持配置 LLM_API_KEY、LLM_BASE_URL 和 LLM_MODEL。接口能力及使用费用取决于配置的服务。密钥请只放在服务端。

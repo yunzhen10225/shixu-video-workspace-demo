@@ -1,4 +1,6 @@
 import './demo-adapter.js';
+import {createCenter} from './model-center.js';
+import {createAssistant} from './assistant.js';
 import {createRemake} from './remake.js';
 import {initDesk,renderDesk,versionSelect} from './desk.js';
 import {matched,active,checks,runIssue} from './flow.js';
@@ -9,7 +11,7 @@ import {supervisionView,gateButton,initSupervision} from '/supervision.js';
 import { creativeWorkPanel, initCreativeWorkflow } from '/creative-workflow.js';
 import { productFlowPanel, initProductFlow } from '/product-workflow.js';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const paths={home:'M3 10 12 3l9 7v10H3Z M9 20v-7h6v7',library:'M4 5h16v15H4Z M7 2h10 M8 15l3-3 3 3 2-2 2 3',tasks:'M5 4h14v17H5Z M9 2h6v4H9Z M8 10h8 M8 14h5',chart:'M4 3v17h17 M8 15l4-5 4 2 5-7',settings:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',plus:'M12 5v14 M5 12h14',search:'M20 20l-5-5 M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0',arrow:'M5 12h14 M14 7l5 5-5 5',file:'M6 3h8l4 4v14H6Z M14 3v5h4 M9 12h6 M9 16h6',play:'m9 5 11 7-11 7Z',check:'m5 12 4 4L19 6',bell:'M5 17h14l-2-3V9a5 5 0 0 0-10 0v5Z M10 21h4',leaf:'M20 3C7 2 2 8 6 15c6 7 15 1 14-12Z M5 20 16 8',link:'m10 13 4-4 M7 15l-1 1a3 3 0 0 1-4-4l5-5a3 3 0 0 1 4 0 M13 9l1-1a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0'};
+const paths={models:'m12 3 10 5-10 5L2 8Z M2 12l10 5 10-5 M2 16l10 5 10-5',chat:'M4 4h16v13H9l-5 4Z M8 9h8M8 13h5',home:'M3 10 12 3l9 7v10H3Z M9 20v-7h6v7',library:'M4 5h16v15H4Z M7 2h10 M8 15l3-3 3 3 2-2 2 3',tasks:'M5 4h14v17H5Z M9 2h6v4H9Z M8 10h8 M8 14h5',chart:'M4 3v17h17 M8 15l4-5 4 2 5-7',settings:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',plus:'M12 5v14 M5 12h14',search:'M20 20l-5-5 M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0',arrow:'M5 12h14 M14 7l5 5-5 5',file:'M6 3h8l4 4v14H6Z M14 3v5h4 M9 12h6 M9 16h6',play:'m9 5 11 7-11 7Z',check:'m5 12 4 4L19 6',bell:'M5 17h14l-2-3V9a5 5 0 0 0-10 0v5Z M10 21h4',leaf:'M20 3C7 2 2 8 6 15c6 7 15 1 14-12Z M5 20 16 8',link:'m10 13 4-4 M7 15l-1 1a3 3 0 0 1-4-4l5-5a3 3 0 0 1 4 0 M13 9l1-1a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0'};
 Object.assign(paths,{
  film:'M3 5h18v14H3z M3 10h18 M8 5l-3 5 M14 5l-3 5 M20 5l-3 5',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
  cut:'M9 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M9 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M8 9l12 11 M8 15 20 4',
@@ -277,7 +279,7 @@ const sessionRead=k=>{try{return sessionStorage.getItem('shixu:'+k)}catch{return
 const sessionWrite=(k,v)=>{try{sessionStorage.setItem('shixu:'+k,v)}catch{}};
 function shell(content){
  const waiting=pendingItems().length;
- const title=route==='studio'?'拆解与复刻':navItems.find(x=>x[0]===route)?.[1]||'工作台';
+ const title=route==='models'?'模型与用量':route==='assistant'?'飞书助手':route==='studio'?'拆解与复刻':navItems.find(x=>x[0]===route)?.[1]||'工作台';
  const current=state.works.find(w=>w.id===selected);
  const nav=([id,name,ic])=>`<button type="button" class="nav-item ${route===id?'active':''}" data-route="${id}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span></button>`;
  document.title=(current?.title||title)+' · 拾序';
@@ -285,7 +287,7 @@ function shell(content){
  <aside class="sidebar"><button class="wordmark" data-route="home" aria-label="拾序工作台">
  <svg viewBox="0 0 38 38" aria-hidden="true"><path stroke="none" fill="#deebc6" d="M3 9Q3 6 6 5L24 0 36 6 14 14Z"/><path fill="#9ac5a3" stroke="none" d="M3 12 14 17 36 9 36 17 14 25 3 20Z"/><path fill="#f2bd76" stroke="none" d="M3 23 14 28 36 20 36 28 14 36 3 31Z"/></svg>
  <strong>拾序</strong></button>
- <nav class="nav" aria-label="主导航"><span class="nav-label">创作空间</span>${navItems.slice(0,3).map(nav).join('')}${nav(['studio','拆解与复刻','cut'])}<span class="nav-label">资源管理</span>${navItems.slice(3,5).map(nav).join('')}</nav>
+ <nav class="nav" aria-label="主导航"><span class="nav-label">创作空间</span>${navItems.slice(0,3).map(nav).join('')}${nav(['studio','拆解与复刻','cut'])}${nav(['assistant','飞书助手','chat'])}<span class="nav-label">资源管理</span>${navItems.slice(3,5).map(nav).join('')}${nav(['models','模型与用量','models'])}</nav>
  <div class="rail-foot">${nav(navItems[5])}<button class="device" data-ux="storage">${icon('device')}<span>当前浏览器<small>数据保存在本机</small></span>${icon('right')}</button></div></aside>
  <main class="main"><header class="topbar"><div class="crumb"><button data-route="home" aria-label="返回工作台">${icon('panels')}<span>我的空间</span></button>${icon('right')}<button data-route="${route}">${title}</button>${current?icon('right')+'<span>'+esc(current.title)+'</span>':''}</div>
  <div class="bar-tools"><button class="find-any" data-ux="search" aria-label="搜索工作台">${icon('search')}<span>搜索作品、素材和方法</span><kbd>Ctrl K</kbd></button>
@@ -539,8 +541,11 @@ function settings(){
  <div class="actions"><button class="btn primary" data-export-workspace>导出工作台记录</button><button class="btn" data-ux="arch">查看数据使用说明</button></div></section>
  <section class="surface"><h2>恢复初始示例</h2><p>当前浏览器中新建的内容和修改会被清除。</p><button class="btn danger" data-ux="reset">重置演示数据</button></section></div>`);
 }
-const pageViews={studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};
+const pageViews={models:()=>'<div id="models-mount"></div>',assistant:()=>'<div id="assistant-mount"></div>',studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};
 let remake,remakeEntry;
+let mountCenter,mountAssistant;
+window.addEventListener('shixu:billing-warning',()=>toast('用量待核对，已保留预留额度，请勿重复提交。'));
+window.addEventListener('shixu:meter-error',()=>toast('用量记录未能保存到此浏览器，请检查可用空间。'));
 function openRemake(entry){
  if($('#dialog').open)$('#dialog').close();
  remakeEntry=entry;
@@ -600,6 +605,10 @@ function render(){
  if(route==='studio')remake??=createRemake({esc,assets:videoAssets,assetFileUrl,workForm});
  remake?.mount($('#studio-mount'),remakeEntry);
  remakeEntry=null;
+ if(route==='models')mountCenter??=createCenter({esc,icon,modal,toast});
+ if(route==='assistant')mountAssistant??=createAssistant({esc,icon,api,refresh,getState:()=>state,toast});
+ mountCenter?.($('#models-mount'));
+ mountAssistant?.($('#assistant-mount'));
  const scene=$('.sx-video-panel'),choices=$('.sx-result-hero .sx-locked-summary');
  if(scene&&choices)choices.before(scene);
  void loadProductFlow();

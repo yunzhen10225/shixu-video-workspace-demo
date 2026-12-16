@@ -1,3 +1,4 @@
+import { metered } from '../../lib/center.mjs';
 // Vercel Serverless Function: Composite real target-country scene base image + uploaded product photo into a first-frame image using Gemini native image generation
 const frameBucket = new Map();
 function allowFrameIp(ip) {
@@ -70,17 +71,19 @@ async function callGeminiImage({ apiKey, model, parts }) {
   }
   return {
     dataUrl: `data:${imagePart.mimeType || 'image/png'};base64,${imagePart.data}`,
+    usage:data.usageMetadata,
     caption: caption.trim()
   };
 }
 
-export default async function handler(req, res) {
+export default metered('frame',handler);
+async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
 
   const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'anon').split(',')[0].trim();
   if (!allowFrameIp(ip)) {
-    return res.status(429).json({ error: '今日首帧合成次数已达上限（8张/天），请明天再试。' });
+    return res.status(429).json({ localLimit:true,error: '今日首帧合成次数已达上限（8张/天），请明天再试。' });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
@@ -148,6 +151,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       model: usedModel,
+      usage: result.usage || null,
       used_scene_image: Boolean(sceneInline),
       used_product_image: Boolean(productInline),
       dataUrl: result.dataUrl,
@@ -155,6 +159,6 @@ export default async function handler(req, res) {
       latency_ms: Date.now() - startedAt
     });
   } catch (err) {
-    return res.status(500).json({ error: `首帧图合成失败：${err.message}` });
+    return res.status(500).json({ error: '未能完成首帧合成，请检查素材和模型服务状态。' });
   }
 }

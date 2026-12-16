@@ -1,3 +1,4 @@
+import { metered } from '../../lib/center.mjs';
 import { createHash } from 'node:crypto';
 
 export const WEIGHTS = { HP: 20, AU: 15, NE: 15, AD: 15, BE: 10, EX: 15, CT: 10 };
@@ -87,7 +88,8 @@ function deterministicSandboxScore(scriptText) {
   };
 }
 
-export default async function handler(req, res) {
+export default metered('score',handler);
+async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
 
@@ -115,6 +117,9 @@ export default async function handler(req, res) {
   const model = process.env.LLM_MODEL || 'deepseek-chat';
 
   const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'anon').split(',')[0].trim();
+  if ((geminiKey || apiKey) && !allowIp(ip)) {
+    return res.status(429).json({localLimit:true, error:'今日盲评次数已达上限（12 次），请明天再试。'});
+  }
 
   const systemPrompt = [
     '你是独立清洁上下文的跨境带货短视频盲评器（Clean-context Evaluator）。',
@@ -125,7 +130,7 @@ export default async function handler(req, res) {
   ].join('\n');
 
   // 2A. Prefer Gemini clean-context evaluator (tools explicitly disabled)
-  if (geminiKey && allowIp(ip)) {
+  if (geminiKey) {
     try {
       const gModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`, {
@@ -166,7 +171,7 @@ export default async function handler(req, res) {
   }
 
   // 2B. If LLM_API_KEY (OpenAI/DeepSeek compatible) is configured
-  if (apiKey && allowIp(ip)) {
+  if (!geminiKey && apiKey) {
     try {
       const upstream = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
@@ -211,17 +216,21 @@ export default async function handler(req, res) {
         });
       }
     } catch {
-      // Fall back gracefully to deterministic sandbox evaluation
+      // Let the caller reconcile the failed request before resubmitting.
     }
   }
 
-  // 3. Zero-cost deterministic sandbox evaluator (works out-of-the-box with no API key)
+  if (geminiKey || apiKey) {
+    return res.status(502).json({error:'未收到有效的模型评分，请先核对用量。本次没有生成分数。'});
+  }
+
+  // Keep the offline example limited to deployments without a text provider.
   const fallback = deterministicSandboxScore(script);
   return res.status(200).json({
     mode: 'sandbox_deterministic',
-    model: 'rubric-v0-sandbox (配置 LLM_API_KEY 即可无缝切换实时云端模型)',
+    model: '本地规则（演示）',
     latency_ms: Math.max(180, Date.now() - startedAt),
-    usage: { prompt_tokens: Math.round(script.length * 0.45), completion_tokens: 320, estimated_cost_cny: '¥0.000 (沙盒模式)' },
+    usage: null,
     rubric_version: 'product-ad-diagnostic-v0-sandbox',
     script_sha256: scriptSha,
     tool_events_observed: 0,
