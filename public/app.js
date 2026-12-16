@@ -502,7 +502,8 @@ function detail(){
  return pageTitle(w.title,`<span class="token ${progress.tone}">${progress.title}</span>${tools}`,subLine)+
  `<div class="workflow" aria-label="创作进度">${steps}</div>${stageBanner}
  <div class="details sx-dual-workspace"><section class="sx-detail-main">
- ${error?.failed&&!isRunning?`<div class="note" role="alert">${esc(error.report)}</div>`:''}
+ ${error?.failed&&!isRunning?`<div class="note" role="alert">${esc(error.report)}
+ ${focusedResult?`<p>下方保留的是上次成功生成的结果。</p>${!isPreviewingOther?`<button class="btn small" data-run="${esc(w.id)}">重新生成</button>`:''}`:''}</div>`:''}
  ${focusedResult||isRunning||unavailable?desk+mainHero:mainHero+desk}
  ${runningWithPrev}<div class="sx-folds">${briefFold}${workflowFold}${historyFold}</div></section>
  <aside class="sx-detail-aside">${renderVideoAside(w,reports,cards)}</aside></div>`;

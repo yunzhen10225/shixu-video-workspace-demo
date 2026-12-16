@@ -416,14 +416,13 @@ function extractGroundedSources(cand) {
 
 async function callGemini({ apiKey, model, systemPrompt, userPrompt, useSearch }) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  // Note: Do NOT set responseMimeType: 'application/json' when google_search is enabled,
-  // as Gemini API rejects combining Google Search Grounding with JSON responseMimeType.
   const payload = {
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
     generationConfig: { temperature: 0.35, maxOutputTokens: 6144 }
   };
   if (useSearch) payload.tools = [{ google_search: {} }];
+  else payload.generationConfig.responseMimeType = 'application/json';
 
   const resp = await fetch(endpoint, {
     method: 'POST',
@@ -444,7 +443,7 @@ async function callGemini({ apiKey, model, systemPrompt, userPrompt, useSearch }
   const webSearchQueries = Array.isArray(cand?.groundingMetadata?.webSearchQueries)
     ? cand.groundingMetadata.webSearchQueries
     : [];
-  return { text, sources, webSearchQueries };
+  return { text, sources, webSearchQueries, finishReason:cand?.finishReason };
 }
 
 async function callOpenAICompat({ apiKey, baseUrl, model, systemPrompt, userPrompt }) {
@@ -633,7 +632,9 @@ async function fetchSandbaseRedditPosts({ apiKey, productTitle, market }) {
       ? `\n\n【Reddit 原帖摘录，须核对相关性与发言者身份，引用时原样保留链接】\n` +
         redditPosts.map((p, i) => `${i + 1}. [${p.subreddit} · ${p.comments}评论] ${p.title}\nURL: ${p.url}\n原文摘要: ${p.excerpt}`).join('\n\n')
       : '';
-    const finalUserPrompt = userPrompt + redditContext;
+    const finalUserPrompt = userPrompt + redditContext + (moduleId === 'script'
+      ? '\n请返回单个 JSON 对象，顶层 shots 数组必须包含全部分镜，按前述结构补齐其余字段。'
+      : '');
 
     let out;
     let usedModel = '';
@@ -652,12 +653,17 @@ async function fetchSandbaseRedditPosts({ apiKey, productTitle, market }) {
 
     const redditGrounded = redditPosts.map(p => ({ title: `${p.subreddit}: ${p.title}`, url: p.url, user_image: p.user_image }));
     const groundedSources = [...redditGrounded, ...(Array.isArray(out.sources) ? out.sources : [])];
+    if (out.finishReason === 'MAX_TOKENS') {
+      return res.status(502).json({error:'本轮内容超过生成长度，未保存为新结果。请缩短任务说明或减少参考资料后重试。'});
+    }
     const parsedJson = extractJsonFromText(out.text);
 
     if (!parsedJson || (moduleId === 'needs' && !parsedJson.audience && !Array.isArray(parsedJson.pains) && !parsedJson.stage0_verdict) ||
         (moduleId === 'script' && (!Array.isArray(parsedJson.shots) || !parsedJson.shots.length)) ||
         (!['needs','script'].includes(moduleId) && !Array.isArray(parsedJson.sections))) {
-      return res.status(502).json({ error:'模型未返回完整的阶段结果。请精简资料或稍后重试，本轮未推进。' });
+      return res.status(502).json({ error:moduleId === 'script'
+        ? '未收到完整分镜。已保留购买方向和资料，可以重新生成脚本。'
+        : '未收到完整结果。请精简资料或稍后重试，本轮未推进。' });
     }
     let structured;
 async function fetchRealScenePhotos(query) {

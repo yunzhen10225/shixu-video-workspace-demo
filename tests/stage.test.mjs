@@ -4,7 +4,7 @@ import handler from '../api/demo/run-stage.js';
 import { methods } from '../public/methods.js';
 
 let sequence = 0;
-async function run(work, modelResult, {previous_results = [], web = [], status = 200, compat = false, posts} = {}) {
+async function run(work, modelResult, {previous_results = [], web = [], status = 200, compat = false, posts, finishReason} = {}) {
   const saved = {fetch:globalThis.fetch, env:process.env};
   const requests = [];
   const res = {
@@ -20,7 +20,7 @@ async function run(work, modelResult, {previous_results = [], web = [], status =
       if (status !== 200) return Response.json({error:{message:'private upstream detail'}},{status});
       const text = typeof modelResult === 'string' ? modelResult : JSON.stringify(modelResult);
       return Response.json(compat ? {choices:[{message:{content:text}}]} : {
-        candidates:[{content:{parts:[{text}]},groundingMetadata:{groundingChunks:web.map(uri=>({web:{uri}}))}}]
+        candidates:[{finishReason,content:{parts:[{text}]},groundingMetadata:{groundingChunks:web.map(uri=>({web:{uri}}))}}]
       });
     };
     return await handler({method:'POST',headers:{'x-forwarded-for':'test-' + (++sequence)},body:{work,previous_results}}, res);
@@ -30,6 +30,19 @@ async function run(work, modelResult, {previous_results = [], web = [], status =
   }
 }
 const url = 'https://www.reddit.com/r/CampingGear/comments/123/';
+test('分镜要求结构化输出，缺镜头和被截断的结果均不接受，调研仍可检索', async () => {
+  const script = {module:'script',title:'折叠椅'};
+  const empty = await run(script,{shots:[]});
+  assert.equal(empty.requests[0].generationConfig.responseMimeType,'application/json');
+  assert.equal(empty.code,502);
+  assert.match(empty.data.error,/完整分镜/);
+  const truncated = await run(script,{shots:[{id:'S1'}]},{finishReason:'MAX_TOKENS'});
+  assert.equal(truncated.code,502);
+  assert.match(truncated.data.error,/生成长度/);
+  const needs = await run({module:'needs',title:'折叠椅'},proposal);
+  assert.equal(needs.requests[0].generationConfig.responseMimeType,undefined);
+  assert.ok(needs.requests[0].tools.some(t=>t.google_search));
+});
 const quote = 'I bought it but it does not fit in my trunk.';
 const proposal = {
   stage0_verdict:{decision:'推进',competitor_stage:'起量期',dividend_type:'内容窗口红利',rationale:'销量翻倍'},
