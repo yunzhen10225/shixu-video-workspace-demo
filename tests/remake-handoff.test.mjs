@@ -76,3 +76,42 @@ test('桌面接收端忽略其他来源和旧请求，不会因为打开链接�
   assert.equal(notices[0][1],site);
   assert.doesNotMatch(script,/kind\s*:\s*['"]render['"]|\/api\/studio\/plan/);
 });
+
+test('收到文件时不写库，确认后才准备一次，旧服务与网页镜头数不同时显式带入网页切点',async()=>{
+  const script=await readFile(new URL('../companion/receiver.js',import.meta.url),'utf8');
+  const token='abcdef0123456789abcdef0123456789';
+  for(const supportsCuts of [false,true]){
+    const accept={},cancel={},status={},calls=[];
+    let receive;
+    const opener={postMessage(){}};
+    const window={opener,addEventListener:(event,handler)=>{receive=handler},removeEventListener(){}};
+    window.top=window;
+    const dlg={querySelectorAll:()=>[cancel,accept],querySelector:()=>status,showModal(){}};
+    const document={createElement:()=>dlg,body:{append(){}}};
+    const location={hash:'#shixu-transfer='+token,replace(url){this.url=url}};
+    const fetch=async(path,req)=>{
+      if(path==='/api/health')return {json:async()=>({webTimeline:supportsCuts})};
+      const data=req.body instanceof File?'file':JSON.parse(req.body);
+      calls.push(data);
+      const result=data==='file'?{id:'video'}:data.kind==='analyze'
+        ?{id:'source',state:'done',shots:[{start:0,end:4,shot:1},{start:4,end:6,shot:2}]}:{id:'plan'};
+      return {ok:true,json:async()=>result};
+    };
+    runInNewContext(script,{window,location,URLSearchParams,document,fetch,File});
+    await receive({origin:site,source:opener,data:{type:'shixu:prepare',token,video:new File(['x'],'test.mp4'),
+      plan:{subject:'other',resolution:'480p',sound:'silent',goal:'换商品',start:1,end:5.5,webCuts:[2.08,4]}}});
+    assert.equal(calls.length,0);
+    assert.equal(accept.disabled,false);
+    await Promise.all([accept.onclick(),accept.onclick()]);
+    assert.deepEqual(calls.map(c=>c.kind||c),['file','analyze','hypit']);
+    assert.equal(location.url,'/?studio=hypit&job=plan');
+    const params=calls.at(-1).params;
+    if(supportsCuts){
+      assert.deepEqual(params.webCuts,[2.08,4]);
+      assert.equal(params.goal,'换商品');
+    }else{
+      assert.match(params.goal,/第 1\.08、3 秒切镜/);
+      assert.match(params.goal,/以此处网页切点为准/);
+    }
+  }
+});

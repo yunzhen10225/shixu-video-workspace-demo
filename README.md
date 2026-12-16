@@ -20,7 +20,7 @@
 
 真人换角请选穿衣全身参考图，转到本机去头补背景。「在本机准备方案」需要在同一台电脑启动带接收模块的拾序桌面版（127.0.0.1 的 8765 端口）。接收窗口只认公开工作台的正式域名，确认后才保存到本机素材库。桌面版按原片核对选段和动作，沿用网页切点预检复刻工程。预检不提交付费生成。
 
-桌面版 0.7 的制作页面需加载 companion/receiver.js，复刻模块需用 companion/web-timeline.mjs 的 webTimeline 将 params.webCuts 转为片段内时间表。公开站本身不托管本机服务。
+桌面版 0.7 的制作页面需加载 companion/receiver.js，复刻模块需用 companion/web-timeline.mjs 的 webTimeline 将 params.webCuts 转为片段内时间表，并在 /api/health 返回 webTimeline 为 true。运行中的旧版服务若检测到不同切点，接收窗口会将网页切点写入复刻要求，本机时间表只供核对。公开站本身不托管本机服务。
 
 ## 运行与部署
 

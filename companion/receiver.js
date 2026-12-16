@@ -91,8 +91,20 @@
           const last=shots.find(x=>x.start<lastTime && x.end>=lastTime);
           if(!first||!last||end-lastTime>0.08||lastTime-start<3.99999||webCuts.some(t=>t>=lastTime))
             throw Error('浏览器与本机读取的时长不一致，请在本机重新确认选段。');
-          const job=await request('',{kind:'hypit',source_id:analysis.id,asset_ids:ids,
-            params:{first:first.shot,last:last.shot,start,end:lastTime,subject,resolution,sound,goal,roles,webCuts}});
+          const params={first:first.shot,last:last.shot,start,end:lastTime,subject,resolution,sound,goal,roles};
+          const health=await (await fetch('/api/health',{cache:'no-store'})).json();
+          if(health.webTimeline)params.webCuts=webCuts;
+          else{
+            // Running 0.7 services can detect a different number of shots than the browser.
+            const local=shots.map(s=>s.start).filter(t=>t>start&&t<lastTime);
+            if(local.length!==webCuts.length||local.some((t,i)=>Math.abs(t-webCuts[i])>.001)){
+              const offsets=webCuts.map(t=>Number((t-start).toFixed(3))).join('、');
+              const timing=offsets?'按网页选段的 '+(webCuts.length+1)+' 个镜头制作，片段内仅在第 '+offsets+' 秒切镜':'网页选段为一个连续镜头，保持一镜到底';
+              params.goal=goal+'\n'+timing+'。以下自动检测的镜头时间仅供核对，如有差异，以此处网页切点为准。';
+              if(params.goal.length>1000)throw Error('本机当前版本无法容纳全部切点与要求，请缩短复刻要求，或更新本机服务后重新接收。');
+            }
+          }
+          const job=await request('',{kind:'hypit',source_id:analysis.id,asset_ids:ids,params});
           notify('preparing');
           location.replace('/?studio=hypit&job='+encodeURIComponent(job.id));
         }catch(error){
