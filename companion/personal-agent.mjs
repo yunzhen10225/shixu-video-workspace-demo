@@ -64,7 +64,7 @@ export function personalWork(question,history){
 
 export async function runPersonalModel(work,request=fetch){
   const res=await request('https://shixu-demo-live.vercel.app/api/demo/run-stage',{
-    method:'POST',headers:{'content-type':'application/json'},redirect:'error',signal:AbortSignal.timeout(90000),
+    method:'POST',headers:{'content-type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(90000),
     body:JSON.stringify({work})
   });
   const data=await res.json();
@@ -115,7 +115,7 @@ export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,cloc
       const parsed=products&&parseProductRequest(ask);
       if(parsed)return offer(thread,1,'新品 · 确认计划',[
         parsed.title,parsed.market+' · '+parsed.platform+' · '+parsed.creative_requirements.max_duration_seconds+' 秒',
-        '调研买家需求 → 写分镜脚本 → 保存到同一件作品。最多两次文字调用，仅生成探索稿，不制作或发布视频。',ask
+        '调研买家需求 → 写分镜脚本 → 保存到同一件作品。1 次检索、最多两次文字调用，按 SandBase 用量计费。只生成探索稿。',ask
       ],ask);
       return offer(thread,1,ask?'核对问题':'新对话',[ask||'试试「新品：产品名，面向美国 TikTok，调研后写 15 秒英文脚本」。'],ask);
     }
@@ -141,7 +141,7 @@ export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,cloc
     const product=products&&parseProductRequest(question);
     if(product&&!context.question)return offer(thread,round,'新品 · 确认计划',[
       product.title,product.market+' · '+product.platform+' · '+product.creative_requirements.max_duration_seconds+' 秒',
-      '工作台会保存原始要求、调研依据和脚本探索稿。最多调用两次文字模型，不启动视频生成。'
+      '工作台会保存原始要求、调研依据和脚本探索稿。1 次检索、最多两次文字调用，按 SandBase 用量计费。'
     ],question);
     if(product||context.workId&&products){
       const edit=!product&&question.match(/^(?:改稿|修改脚本|重写脚本)[：:\s]+([\s\S]+)/);

@@ -293,7 +293,7 @@ function shell(content){
  <svg viewBox="0 0 38 38" aria-hidden="true"><path stroke="none" fill="#deebc6" d="M3 9Q3 6 6 5L24 0 36 6 14 14Z"/><path fill="#9ac5a3" stroke="none" d="M3 12 14 17 36 9 36 17 14 25 3 20Z"/><path fill="#f2bd76" stroke="none" d="M3 23 14 28 36 20 36 28 14 36 3 31Z"/></svg>
  <strong>拾序</strong></button>
  <nav class="nav" aria-label="主导航">${nav(['assistant','拾序 Agent','chat'])}<span class="nav-label">创作空间</span>${navItems.slice(0,3).map(nav).join('')}${nav(['studio','拆解与复刻','cut'])}<span class="nav-label">资源管理</span>${navItems.slice(3,5).map(nav).join('')}${nav(['models','模型与用量','models'])}</nav>
- <div class="rail-foot">${nav(navItems[5])}<button class="device" data-ux="storage">${icon('device')}<span>当前浏览器<small>数据保存在本机</small></span>${icon('right')}</button></div></aside>
+ <div class="rail-foot">${nav(navItems[5])}<button class="device" data-ux="storage">${icon('device')}<span>数据存储<small>云端与浏览器</small></span>${icon('right')}</button></div></aside>
  <main class="main"><header class="topbar"><div class="crumb"><button data-route="home" aria-label="返回工作台">${icon('panels')}<span>我的空间</span></button>${icon('right')}<button data-route="${route}">${title}</button>${current?icon('right')+'<span>'+esc(current.title)+'</span>':''}</div>
  <div class="bar-tools"><button class="find-any" data-ux="search" aria-label="搜索工作台">${icon('search')}<span>搜索作品、素材和方法</span><kbd>Ctrl K</kbd></button>
  ${route==='assistant'?'':'<button type="button" class="agent-launch" data-ask-agent aria-label="问拾序" aria-haspopup="dialog">'+icon('chat')+'<span>问拾序</span></button>'}
@@ -540,12 +540,12 @@ function diagnosis(){
 }
 let settingsTab='local';
 function settings(){
- const sections={local:'本机数据',integration:'可用服务',feishu:'飞书连接',supervision:'制作检查'};
+ const sections={local:'数据存储',integration:'可用服务',feishu:'飞书连接',supervision:'制作检查'};
  return pageTitle('设置')+`<div class="tabs">${Object.entries(sections).map(([k,t])=>`<button data-ux="setting" data-key="${k}" aria-pressed="${k===settingsTab}">${t}</button>`).join('')}</div>`+
  (settingsTab==='feishu'?'<div id="feishu-mount" class="stack"></div>':settingsTab==='integration'?integrationView(state,esc):settingsTab==='supervision'?supervisionView(state,esc):
- `<div class="stack"><section class="surface"><h2>当前浏览器</h2><p>草稿和复盘记录保存在这里。切换设备或清除浏览器数据前，请先导出记录。大文件可能只在本次打开时可用，请保留原件。</p>
- <div class="actions"><button class="btn primary" data-export-workspace>导出工作台记录</button><button class="btn" data-ux="arch">查看数据使用说明</button></div></section>
- <section class="surface"><h2>恢复初始示例</h2><p>当前浏览器中新建的内容和修改会被清除。</p><button class="btn danger" data-ux="reset">重置演示数据</button></section></div>`);
+ `<div class="stack"><section class="surface"><h2>云端作品</h2><p>飞书和拾序 Agent 提交的新品、调研、分镜与执行记录会同步到云端，换设备后用飞书登录即可查看。</p><a class="small-link" href="?view=tasks">查看云端作品 →</a></section><section class="surface"><h2>浏览器记录</h2><p>普通草稿和手动复盘保存在当前浏览器。切换设备或清除浏览器数据前，请先导出记录。大文件可能只在本次打开时可用，请保留原件。</p>
+ <div class="actions"><button class="btn primary" data-export-workspace>导出浏览器记录</button><button class="btn" data-ux="arch">查看数据使用说明</button></div></section>
+ <section class="surface"><h2>恢复初始示例</h2><p>只清除当前浏览器的演示记录，云端作品会保留。</p><button class="btn danger" data-ux="reset">重置演示数据</button></section></div>`);
 }
 let productId='';
 const pageViews={models:()=>'<div id="models-mount"></div>',assistant:()=>productId?workHtml(productId):'<div id="assistant-mount"></div>',studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};

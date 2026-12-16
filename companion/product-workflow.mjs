@@ -13,7 +13,7 @@ const prompt=kind=>kind==='needs'?
 export function stagePayload(item,kind,change=''){
   const {id,title,brief,market,platform,creative_requirements}=item;
   const prior=item.research;
-  const source=brief.split('\n').filter(line=>/https?:\/\//.test(line)).join('\n');
+  const source=brief.replace(/([^\n])(商品页|买家评论|用户反馈|商品链接|资料来源)[：:]/g,'$1\n$2：').split('\n').filter(line=>/https?:\/\//.test(line)).join('\n');
   const work={id,title,market,platform,module:kind,creative_requirements,
     brief:brief+'\n'+prompt(kind),strategy:{sources:source}};
   const previous_results=[];
@@ -51,7 +51,7 @@ export function productSummary(item){
     stale:!!item.stale,error:item.error};
 }
 
-// The local work record owns the entire chain. The research is an ordinary needs result.
+// The work record owns the entire chain. The research is an ordinary needs result.
 // An exploratory script is attached to that result and cannot impersonate a human review.
 export function createProductFlow(ops,{stage}){
   const active=new Map();
@@ -143,7 +143,7 @@ export function createProductFlow(ops,{stage}){
         }
         log(item,'模型',kind==='needs'?'调研已保存':'脚本第 '+item.drafts.length+' 版已保存',
           kind==='needs'?(result.structured.stage0_verdict?.decision||'待核实'):'探索稿，尚未进行人工验收。',{
-            resultId:result.id,basis,model:result.model,receipt:result.receipt?.id,tokens:result.receipt?.tokens,methods:result.method_ids
+            resultId:result.id,basis,model:result.model,receipt:result.receipt?.id,tokens:result.receipt?.tokens,usage:result.receipt,methods:result.method_ids
           });
         if(kind==='needs')await announce('research');
       }
@@ -154,7 +154,7 @@ export function createProductFlow(ops,{stage}){
       const label=labels[item.phase];
       item.phase='error';
       if(!changed)ops.save('work',{...ops.work(id),status:item.research?'ready':'draft',next:item.error});
-      log(item,'工作台',label+'未完成',item.error,{receipt:e.receipt?.id,model:e.receipt?.model,tokens:e.receipt?.tokens,status:e.receipt?.status,elapsedMs:e.receipt?.elapsedMs});
+      log(item,'工作台',label+'未完成',item.error,{receipt:e.receipt?.id,model:e.receipt?.model,tokens:e.receipt?.tokens,status:e.receipt?.status,elapsedMs:e.receipt?.elapsedMs,usage:e.receipt});
     }
     await announce('result');
     return get(id);

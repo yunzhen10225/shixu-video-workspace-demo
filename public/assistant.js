@@ -49,7 +49,7 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
     draft?
     `<section class="fa-card"><div class="between"><h3>${esc(tasks[draft.module]||'新品调研与脚本')} · 待确认</h3><button class="small-link" id="fa-edit">修改要求</button></div>
       <p>${esc(draft.brief)}</p><small>${esc(draft.market)} · ${esc(draft.platform)} ${['product','script'].includes(draft.module)?' · '+draft.creative_requirements.max_duration_seconds+' 秒':''}</small>
-      <div class="between"><small>${draft.module==='product'?'保存到云端作品 · 最多两次文字调用':price==null?'确认后调用一次文字模型。':'本次占用 '+price+' 点'}</small><button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button></div></section>`:
+      <div class="between"><small>${draft.module==='product'?'云端保存 · 1 次检索、至多 2 次文字调用，按 SandBase 用量计费':price==null?'确认后调用一次文字模型。':'本次占用 '+price+' 点'}</small><button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button></div></section>`:
     w?`<div class="fa-ask">${esc(w.brief)}</div>
       <section class="fa-card"><div class="between"><h3>${esc(tasks[w.module]||'作品')} · ${w.status==='running'?'正在生成':r?.failed?'未完成':r?'已返回':'已保存'}</h3>
       <div class="actions"><button type="button" class="small-link" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button><button class="small-link" data-work="${esc(w.id)}">打开作品 ${icon('right')}</button></div></div>

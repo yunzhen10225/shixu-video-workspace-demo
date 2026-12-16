@@ -93,7 +93,7 @@ function research(item){
  const r=item.research;
  if(!r)return '<p class="pf-empty">调研完成后，这里会列出买家问题、场景和资料来源。</p>';
  const s=r.structured;
- const supplied=item.brief.split('\n').filter(x=>x.includes('http')).map(line=>{
+ const supplied=item.brief.replace(/([^\n])(商品页|买家评论|用户反馈|商品链接|资料来源)[：:]/g,'$1\n$2：').split('\n').filter(x=>x.includes('http')).map(line=>{
   const url=line.match(/https?:\/\/[^\s，。]+/)?.[0];
   return url?`<p>${esc(line.replace(url,'').trim())} ${safeLink(url)}</p>`:'';
  }).join('');
@@ -128,6 +128,9 @@ function trace(item){
    ${e.model?`<small>${esc(modelName(e.model))} · ${e.tokens==null?'用量未返回':esc(e.tokens)+' Token'}</small>`:''}
    ${e.receipt||e.resultId||e.basis?.length?'<details class="pf-proof"><summary>查看依据与回执</summary>':''}
    ${e.receipt?`<small>调用回执　${esc(e.receipt)}</small>`:''}
+   ${e.usage?.search?`<small>网页检索　${esc(e.usage.search.model)} · ${e.usage.search.count==null?'未取得结果':e.usage.search.count+' 条线索'}${e.usage.search.id?' · '+esc(e.usage.search.id):''}</small>`:''}
+   ${e.usage?.upstream?`<small>服务商回执　${esc(e.usage.upstream)}</small>`:''}
+   ${e.usage?.provider?`<small>${esc(e.usage.provider)}　${typeof e.usage.cost==='number'?'文字调用 $'+esc(e.usage.cost):'金额以服务商账单为准'}</small>`:''}
    ${e.resultId?`<small>结果编号　${esc(e.resultId)}</small>`:''}
    ${e.basis?.length?`<small>引用调研　${esc(e.basis.join('、'))}</small>`:''}
    ${e.methods?.length?`<small>方法卡　${esc(e.methods.join('、'))}</small>`:''}
@@ -153,7 +156,7 @@ export function mountProduct(root){
    root.removeAttribute('aria-busy');
    root.innerHTML=`<header class="pf-line pf-header"><div>
      <a href="${entry}">← 拾序 Agent</a>
-     <h1>${esc(item.title)}</h1><small>${origin(item)} · ${esc(item.market)} · ${esc(item.platform)} · ${minute(item.created_at)}</small></div>
+     <h1>${esc(item.title)}</h1><small>云端作品 · ${origin(item)} · ${esc(item.market)} · ${esc(item.platform)} · ${minute(item.created_at)}</small></div>
      <span class="pf-state ${item.phase==='error'?'pf-warn':''}">${phase(item)}${version?' · 第 '+version+' 版':''}</span></header>
      ${item.stale?'<p class="pf-fail">原作品已变动。这里只展示当时留存的版本。</p>':''}
      <div class="pf-grid">
@@ -169,7 +172,7 @@ export function mountProduct(root){
         ${!item.stale&&!active?`<form class="pf-change">
           ${item.error?'':'<label>修改最新一版脚本<textarea name="change" required rows="3" maxlength="1000" placeholder="例如，先展示拿出碗的动作，再解释原因"></textarea></label>'}
           <button class="btn primary" type="submit">${item.error?'继续未完成的步骤':'确认生成第 '+(version+1)+' 版'}</button>
-          <small>预计调用 ${item.research?'1':'至多 2'} 次文字模型</small><p role="alert"></p></form>`:''}
+          <small>${item.research?'1 次文字调用':'1 次检索、至多 2 次文字调用'} · SandBase 按量计费</small><p role="alert"></p></form>`:''}
         <details><summary>原始需求</summary><pre>${esc(item.brief)}</pre></details>
        </aside>
      </div>`;
