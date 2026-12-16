@@ -1,20 +1,10 @@
-// Browser access is limited to the published workstation and this loopback page.
 // Never return workspace state, employee identifiers, chat histories, or provider credentials.
 export async function productEndpoint({req,res,url,products,json,body}){
   const origin=req.headers.origin;
   const path=url.pathname;
   const match=path.match(/^\/api\/agent-products(?:\/(work-[\w-]+))?$/);
   if(!match)return json(res,{error:'任务不存在'},404);
-  if(origin&&origin!==url.origin){
-    if(origin!=='https://shixu-demo-live.vercel.app')return json(res,{error:'仅允许拾序工作台使用。'},403);
-    res.setHeader('Access-Control-Allow-Origin',origin);
-    res.setHeader('Vary','Origin');
-    if(req.method==='OPTIONS'){
-      res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers','Content-Type, X-Video-Ops');
-      res.writeHead(204);res.end();return;
-    }
-  }
+  if(origin&&origin!==url.origin)return json(res,{error:'仅允许本机工作台使用。'},403);
   if(req.headers['x-video-ops']!=='1')return json(res,{error:'请从工作台打开。'},403);
   const id=match[1];
   if(req.method==='GET'){

@@ -4,7 +4,7 @@ export async function mountFeishu(node,esc,toast){
  if(!node)return;
  const callback='https://shixu-demo-live.vercel.app/api/feishu/events';
  node.innerHTML=`<section class="surface"><h2>飞书私聊</h2><div id="fa-connect" role="status">正在检查企业回调…</div>
- <p class="hint">个人试用时，请保持本机工作台开启。在飞书私聊发送「新品：产品名」，确认后可在拾序 Agent 的个人作品里查看调研与脚本。普通对话和浏览器草稿单独保存。</p>
+ <p class="hint">个人试用时，请保持本机工作台开启。在飞书私聊发送「新品：产品名」，确认后从拾序 Agent 进入个人工作台查看调研与脚本。普通对话和浏览器草稿单独保存。</p>
  <div class="actions"><button class="btn" data-ux="example">查看审批示例</button></div></section>
  <details class="surface"><summary>企业接入</summary><p>管理员在飞书开放平台配置私聊消息和交互卡片回调，再绑定员工和用量额度。个人试用无需改动企业回调。</p>
  <a href="https://open.feishu.cn/app" target="_blank" rel="noopener noreferrer" class="small-link">打开飞书开放平台 ↗</a>

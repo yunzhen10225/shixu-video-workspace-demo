@@ -1,5 +1,5 @@
 import {parseProductRequest} from './product-brief.js';
-import {queueHtml,productRequest,projectUrl,mountProducts} from './product-agent.js';
+import {queueHtml,personalPlan,mountProducts} from './product-agent.js';
 import {parseBrief,tasks,excerpt,intent} from './brief.js';
 import {account,currentMonth} from './model-access.js';
 
@@ -49,14 +49,14 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
     draft?
     `<section class="fa-card"><div class="between"><h3>${esc(tasks[draft.module]||'新品调研与脚本')} · 待确认</h3><button class="small-link" id="fa-edit">修改要求</button></div>
       <p>${esc(draft.brief)}</p><small>${esc(draft.market)} · ${esc(draft.platform)} ${['product','script'].includes(draft.module)?' · '+draft.creative_requirements.max_duration_seconds+' 秒':''}</small>
-      <div class="between"><small>${draft.module==='product'?'保存到本机工作台 · 最多两次文字调用':price==null?'确认后调用一次文字模型。':'本次占用 '+price+' 点'}</small><button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button></div></section>`:
+      <div class="between"><small>${draft.module==='product'?'打开个人工作台核对 · 确认后开始调研':price==null?'确认后调用一次文字模型。':'本次占用 '+price+' 点'}</small>${draft.module==='product'?`<a class="btn primary" href="${esc(personalPlan(draft.brief))}" target="_blank" rel="noopener noreferrer" data-pf-plan>在本机确认 ↗</a>`:`<button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button>`}</div></section>`:
     w?`<div class="fa-ask">${esc(w.brief)}</div>
       <section class="fa-card"><div class="between"><h3>${esc(tasks[w.module]||'作品')} · ${w.status==='running'?'正在生成':r?.failed?'未完成':r?'已返回':'已保存'}</h3>
       <div class="actions"><button type="button" class="small-link" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button><button class="small-link" data-work="${esc(w.id)}">打开作品 ${icon('right')}</button></div></div>
       <p>${w.status==='running'?'可以离开这个页面，结果会保留在原作品中。':esc(r?excerpt(r):'已保留当前草稿。')}</p>
       ${w.status!=='running'?'<button class="small-link" id="fa-revise">补充要求</button>':''}</section>`:
     lookup;
-   if(command?.key==='products')void mountProducts($('conversation').querySelector('[data-product-queue]'),true);
+   if(command?.key==='products')void mountProducts($('conversation').querySelector('[data-product-queue]'));
    $('form').hidden=!!draft||agent.busy()||agent.confirming()||w?.status==='running';
    if($('edit'))$('edit').onclick=()=>{draft=null;draw();input.focus()};
    if($('revise'))$('revise').onclick=()=>{followUp=w.id;kind=Object.hasOwn(tasks,w.module)?w.module:'script';input.value=w.brief.slice(0,1650)+'\n补充要求：';draw();input.focus()};
@@ -64,10 +64,6 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
     if(running||agent.busy())return;
     running=true;$('submit').disabled=true;
     try{
-      if(draft.module==='product'){
-        const item=await productRequest('',{requestId:draft.requestId,confirmed:true,text:draft.brief});
-        location.assign(projectUrl(item.id));return;
-      }
       const work=await api('/works','POST',{...draft,follow_up:followUp&&w?.module===draft.module?followUp:undefined,assistant:true,run:true});
       agent.reset();activeId=work.id;followUp='';input.value='';draft=null;
       await refresh();
@@ -85,7 +81,7 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
      const product=kind==='lookup'&&parseProductRequest(input.value);
      if(product){
        command=null;
-       draft={...product,module:'product',requestId:crypto.randomUUID()};
+       draft={...product,module:'product'};
        draw();return;
      }
      const key=kind==='lookup'&&workspaceAction(input.value);

@@ -1,6 +1,5 @@
 import {parseProductRequest} from './product-brief.js';
 const local=['127.0.0.1','localhost'].includes(location.hostname)&&location.port==='8765';
-const base=local?'':'http://127.0.0.1:8765';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const minute=t=>new Date(t).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
 const time=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
@@ -8,16 +7,17 @@ const origin=i=>i.via==='feishu'?'飞书私聊':'工作台';
 const phase=i=>i.stale?'已存档':({needs:'正在调研',script:'正在写稿',error:'需处理',done:'脚本已生成'})[i.phase];
 const labels={needs:'买家调研',script:'分镜脚本',trace:'过程与归因'};
 const entry='?view=assistant';
-export const projectUrl=id=>local?'/?work='+encodeURIComponent(id):entry+'&product='+encodeURIComponent(id);
+const projectUrl=id=>'/?work='+encodeURIComponent(id);
 const personalURL=id=>'http://127.0.0.1:8765/'+(id?'?work='+encodeURIComponent(id):entry);
 const modelName=id=>id==='codex-default'?'工作台默认模型 · Codex':id;
-const tagKey='shixu:personal-products';
-const isOn=()=>{try{return local||sessionStorage.getItem(tagKey)==='on'}catch{return local}};
-const turnOn=()=>{try{sessionStorage.setItem(tagKey,'on')}catch{}};
-export async function productRequest(id='',input){
+export function personalPlan(brief){
+  return personalURL()+'#'+new URLSearchParams({brief});
+}
+async function productRequest(id='',input){
+  if(!local)throw Error('请在个人工作台查看。');
   let res;
   try{
-    res=await fetch(base+'/api/agent-products'+(id?'/'+encodeURIComponent(id):''),{
+    res=await fetch('/api/agent-products'+(id?'/'+encodeURIComponent(id):''),{
       method:input?'POST':'GET',credentials:'omit',redirect:'error',cache:'no-store',
       headers:{'x-video-ops':'1',...(input?{'content-type':'application/json'}:{})},
       ...(input?{body:JSON.stringify(input)}:{}),signal:AbortSignal.timeout(12000)
@@ -25,7 +25,7 @@ export async function productRequest(id='',input){
   }catch{throw Error('本机工作台未连接。请确认工作台已启动，或在本机直接打开。')}
   const data=await res.json();
   if(!res.ok)throw Error(data.error||'无法读取作品。');
-  turnOn();return data;
+  return data;
 }
 export const workHtml=id=>'<div class="pf" data-product-view="'+esc(id)+'" aria-busy="true">正在读取作品…</div>';
 export const queueHtml=(mode='compact')=>'<div class="pf" data-product-queue="'+mode+'"></div>';
@@ -43,14 +43,15 @@ function row(i){
   return `<a class="pf-row" href="${projectUrl(i.id)}"><span><b>${esc(i.title)}</b><small>${origin(i)} · ${minute(i.updated_at)}</small></span>
   <span class="pf-state ${i.phase==='error'?'pf-warn':''}">${phase(i)} ›</span></a>`;
 }
-export async function mountProducts(node,force=false){
+export async function mountProducts(node){
   if(!node)return;
   const side=node.dataset.productQueue==='compact';
   const title=side?'个人作品':'个人作品 · 飞书与工作台';
   const bar=`<div class="pf-line"><h2>${title}</h2><button class="small-link" type="button" data-pf-load>刷新</button></div>`;
-  if(!isOn()&&!force){
-    node.innerHTML=`<div class="pf-line"><h2>${title}</h2><button type="button" class="small-link" data-pf-load>连接本机</button></div>
-     <p class="pf-note">连接后，可在这里查看飞书发起的新品调研和脚本。</p>`;
+  if(!local){
+    node.innerHTML=`<div class="pf-line"><h2>${title}</h2><a href="${personalURL()}" target="_blank" rel="noopener noreferrer" data-pf-open>打开个人工作台 ↗</a></div>
+     <p class="pf-note">查看飞书提交的新品、调研依据和历次脚本。需在已启动拾序的电脑上打开。</p>`;
+    return;
   }else{
     if(!node.innerHTML)node.textContent='正在读取个人作品…';
     try{
@@ -59,7 +60,7 @@ export async function mountProducts(node,force=false){
       node.innerHTML=bar+(items.length?(side?items.slice(0,4):items).map(row).join(''):'<p class="pf-note">还没有新品。可以在这里或飞书私聊里提交。</p>');
     }catch(e){node.innerHTML=bar+unavailable(e.message)}
   }
-  node.querySelector('[data-pf-load]').onclick=()=>mountProducts(node,true);
+  node.querySelector('[data-pf-load]').onclick=()=>mountProducts(node);
 }
 function research(item){
  const r=item.research;
@@ -202,21 +203,23 @@ export function mountProduct(root){
 
 export function productIntake(){
  return `<div class="pf"><form class="pf-sheet pf-intake">
-    <h2>提交新品</h2><label>产品名称和要求<textarea name="text" maxlength="1750" required placeholder="例如，折叠宠物碗，面向美国 TikTok，调研后写一条 15 秒英文脚本" rows="3"></textarea></label>
+    <h2>提交新品</h2><label>产品名称和要求<textarea name="text" maxlength="1800" required placeholder="例如，折叠宠物碗，面向美国 TikTok，调研后写一条 15 秒英文脚本" rows="3"></textarea></label>
     <div class="pf-line"><span>买家调研 → 分镜脚本 → 版本留档</span><button class="btn primary" type="submit">预览任务</button></div>
     <div class="pf-preview" aria-live="polite"></div></form></div>`;
 }
-export function submitProduct(root){
+export function submitProduct(root,preview=false){
  if(!root||root.dataset.started)return;
  root.dataset.started='1';
  const box=root.querySelector('.pf-preview');
  const input=root.elements.text;
- input.oninput=()=>{box.innerHTML=''};
+ const trigger=root.querySelector('[type=submit]');
+ input.oninput=()=>{box.innerHTML='';trigger.hidden=false};
  root.onsubmit=e=>{
    e.preventDefault();
    const raw=input.value.trim();
    const parsed=parseProductRequest(raw)||parseProductRequest('新品：'+raw);
    if(!parsed){box.textContent='请先写清产品名称和任务，单独调研或写稿请从作品任务发起。';return}
+   trigger.hidden=true;
    box.innerHTML=`<h3>${esc(parsed.title)}</h3><p>${esc(parsed.market)} · ${esc(parsed.platform)} · ${parsed.creative_requirements.max_duration_seconds} 秒</p>
      <p>调研与脚本探索稿保存在同一件作品，最多使用两次文字模型。</p>
      <button class="btn primary" type="button">确认并开始</button><p role="alert"></p>`;
@@ -227,4 +230,12 @@ export function submitProduct(root){
       catch(e){box.querySelector('[role=alert]').textContent=e.message;input.disabled=button.disabled=false}
    };
  };
+ if(preview&&local){
+   const brief=new URLSearchParams(location.hash.slice(1)).get('brief');
+   if(!brief)return;
+   history.replaceState(null,'',location.pathname+location.search);
+   if(brief.length>input.maxLength){box.textContent='任务要求超过 1800 字，请精简后再提交。';return}
+   input.value=brief;
+   root.requestSubmit();
+ }
 }

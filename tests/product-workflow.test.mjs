@@ -78,7 +78,7 @@ test('写稿失败沿用原调研，不重复调研，原作品变更后拒绝�
 });
 test('仅授权的工作台可读取新品，写入需要明确确认，其他来源不开放',async()=>{
  const {flow}=fixture();
- const origin='https://shixu-demo-live.vercel.app';
+ const origin='http://127.0.0.1:8765';
  const visit=(from,method='GET',extra={},input={})=>{
    const req={headers:{origin:from,...extra},method};
    const res={setHeader(){},writeHead(){},end(){}};
@@ -86,9 +86,23 @@ test('仅授权的工作台可读取新品，写入需要明确确认，其他�
  };
  const header={'x-video-ops':'1'};
  assert.equal(await visit('https://unrelated.example','GET',header),403);
+ assert.equal(await visit('https://shixu-demo-live.vercel.app','GET',header),403);
  assert.equal(await visit(origin),403);
  assert.equal(await visit(origin,'GET',header),200);
  assert.equal(await visit(origin,'POST',header,request),400);
  assert.equal(await visit(origin,'POST',header,{...request,confirmed:true}),202);
  assert.equal(flow.list()[0].via,'workbench');
+});
+
+test('公开版通过本机确认页交接，正文不放进查询参数',async()=>{
+ const previous=globalThis.location;
+ try{
+   globalThis.location=new URL('https://shixu-demo-live.vercel.app/?view=assistant');
+   const {personalPlan}=await import('../public/product-agent.js');
+   const text=request.text+'\nhttps://example.com/?ref=a&x=2';
+   const url=new URL(personalPlan(text));
+   assert.equal(url.origin,'http://127.0.0.1:8765');
+   assert.equal(url.search,'?view=assistant');
+   assert.equal(new URLSearchParams(url.hash.slice(1)).get('brief'),text);
+ }finally{if(previous===undefined)delete globalThis.location;else globalThis.location=previous}
 });

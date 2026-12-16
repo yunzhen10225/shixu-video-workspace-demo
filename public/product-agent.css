@@ -69,3 +69,17 @@
 .pf .pf-proof[open] summary{margin-bottom:5px}
 .pf [data-pf-load]{min-height:30px}
 .pf .pf-intake textarea::placeholder{color:var(--pf-dim)}
+
+.pf [data-pf-open]{white-space:nowrap}
+.fa [data-pf-plan]{text-decoration:none}
+.pf-intake button[hidden]{display:none}
+@media (prefers-color-scheme:dark){
+ .personal-product{--ink:#edf4ef;--card:#1b2823;--line:#32473e;--soft:#263b32;--accent:#9cd7b4;--muted:#adbbb3;background:#101916;color:var(--ink)}
+ .personal-product .main{background:#101916;min-height:100vh}
+ .personal-product :is(.topbar,.panel,.stat,.attention-card,.work-row,.asset,.btn:not(.primary)){background:var(--card);color:var(--ink)}
+ .personal-product :is(.pf,.pf-sheet){color-scheme:dark}
+ .personal-product .pf .pf-warn{color:#f9bf95}
+ .personal-product :is(.small-link,.stat strong,.breadcrumb b,.work-info strong,.section-heading h2,.heading h1){color:var(--ink)}
+ .personal-product .btn.primary,.personal-product .pf-ok i{background:#326c50;color:#fff}
+ .personal-product .pf-more[open]{color:#1b3029;background:white;border-radius:12px;padding:20px;--line:#dfe6df;--muted:#64746b;--ink:#1b3029;--card:white}
+}
