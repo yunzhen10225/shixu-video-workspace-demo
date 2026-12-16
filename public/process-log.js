@@ -20,7 +20,7 @@ export const receiptNotes=receipt=>receipt?[
 ]:[];
 export function snapshotNotes(s){
   const o=observation(s);
-  return ['视频 '+s.video_id+' · '+(s.account||'账号未知')+' · '+(s.traffic_source||'来源未知'),
+  return ['视频 '+s.video_id+' · '+(s.platform||'平台未知')+' · '+(s.account||'账号未知')+' · '+(s.traffic_source||'来源未知'),
     '播放 '+number(s.views)+' · 商品点击 '+number(s.product_clicks)+' · 订单 '+number(s.orders),
     line('来源',s.source==='manual'?'手动录入':s.source||'未记录'),
     line('发布',s.published_at),line('采集',s.captured_at),

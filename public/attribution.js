@@ -3,7 +3,7 @@ const text = x => typeof x === 'string' ? x.trim() : '';
 const normal = x => text(x).toLowerCase().replace(/\s+/g,' ');
 const known = x => x && !/^(?:[-—]+|未知|暂无|未填|未提供|待补充?|不详|未确认|无|unknown|null|none|n\/?a)$/i.test(x);
 const count = x => Number.isSafeInteger(x) && x >= 0;
-const demo = s => s?.demo || /^(?:demo|演示|模拟)/i.test(text(s?.source)) || /^snap-(?:demo-0[1-4]$|e2e-)/.test(s?.id);
+export const demo = s => s?.demo || /^(?:demo|演示|模拟)/i.test(text(s?.source)) || /^snap-(?:demo-0[1-4]$|e2e-)/.test(s?.id);
 const paid = /广告|投流|投放|付费|付款|推广|千川|加热|dou\+|gmv\s*max|\b(?:paid|ads?|promoted|sponsored)\b/i;
 const organic = /自然|免费|非付费|\borganic\b/i;
 const unclear = /未知|未区分|未分流|未拆分|待确认|不清楚|混合|混投|多渠道|多来源|其他|全部|汇总|合计|综合|不确定|\b(?:mixed|all|unknown|other|combined)\b/i;

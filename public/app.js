@@ -1,6 +1,7 @@
 import './demo-adapter.js';
 import {createCenter} from './model-center.js';
 import {observation} from './attribution.js';
+import {scan,pending} from './agent-tools.js';
 import {createAssistant} from './assistant.js';
 import {createRemake} from './remake.js';
 import {initDesk,renderDesk,versionSelect} from './desk.js';
@@ -334,11 +335,11 @@ function pendingItems(){
  return [...cards.map(c=>({card:c,work:state.works.find(w=>w.id===c.workId),title:/demo|示例/i.test(c.title)?'阶段确认 · 示例':c.title})),...items.map(w=>({work:w,title:progressOf(w).title}))];
 }
 function home(){
- const works=recent(), open=pendingItems();
+ const works=recent(), open=pendingItems(), reviews=pending(scan(state));
  const hero=works.find(w=>w.id===sessionRead('recent'))||works[0], progress=hero&&progressOf(hero);
  const priorities=open.slice().sort((a,b)=>Number(/示例/.test(a.title))-Number(/示例/.test(b.title))).slice(0,3);
  const savedStage=hero&&viewingStageByWork[hero.id];
- const shortcuts=[['book','方法库',coverage.cards+' 张方法卡','data-route="methods"'],['scan','脚本盲评','按 7 个维度检查脚本','data-home-module="score"'],['upload','导入素材','图片、链接与笔记','data-action="import"'],['chart','记录发布数据','关联脚本和发布版本','data-action="snapshot"']];
+ const shortcuts=[['chat','拾序 Agent',reviews.length?'有 '+reviews.length+' 条发布记录待处理':'查作品、看复盘提醒','data-route="assistant"'+(reviews.length?' data-check-queue':'')],['book','方法库',coverage.cards+' 张方法卡','data-route="methods"'],['scan','脚本盲评','按 7 个维度检查脚本','data-home-module="score"'],['upload','导入素材','图片、链接与笔记','data-action="import"'],['chart','记录发布数据','关联脚本和发布版本','data-action="snapshot"']];
  const date=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
  const photos=state.assets.filter(a=>usableAsset(a)&&assetFileUrl(a)&&/^\.(jpg|png|webp|jpeg|gif)$/i.test(a.extension)).slice(0,4);
  const featured=hero?`<span class="resume-kicker">${icon('history')}${hero.id===sessionRead('recent')?'继续上次创作':'最近更新'}</span><h2>${esc(hero.title).replaceAll('｜','<span class="divide">｜</span>')}</h2>
@@ -504,7 +505,7 @@ function detail(){
  ${['breakdown','ads','shop'].map(id=>go(id,labelOf(id))).join('')}${viewStage==='breakdown'?'':remakeButton(w.id)}
  <button class="btn" data-eval-result="${esc(script?.id||'')}" data-work-id="${esc(w.id)}">脚本盲评</button></div></details>`;
  const desk=renderDesk(state,w,viewStage,focusedResult);
- return pageTitle(w.title,`<span class="token ${progress.tone}">${progress.title}</span><button class="btn" type="button" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button>${tools}`,subLine)+
+ return pageTitle(w.title,`<span class="token ${progress.tone}">${progress.title}</span><button class="btn" type="button" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button>${script?'<button class="btn" type="button" data-route="assistant" data-check-work="'+esc(w.id)+'">问助手</button>':''}${tools}`,subLine)+
  `<div class="workflow" aria-label="创作进度">${steps}</div>${stageBanner}
  <div class="details sx-dual-workspace"><section class="sx-detail-main">
  ${viewStage==='breakdown'?`<div class="rm-cta"><strong>按参考视频的动作和节奏制作</strong>${remakeButton(w.id,'用 Hypit 复刻')}</div>`:''}
@@ -544,7 +545,7 @@ function settings(){
 }
 const pageViews={models:()=>'<div id="models-mount"></div>',assistant:()=>'<div id="assistant-mount"></div>',studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};
 let remake,remakeEntry;
-let mountCenter,mountAssistant;
+let mountCenter,mountAssistant,agentEntry=new URL(location.href).searchParams.get('try')==='review'?'example':null;
 window.addEventListener('shixu:billing-warning',()=>toast('用量待核对，已保留预留额度，请勿重复提交。'));
 window.addEventListener('shixu:meter-error',()=>toast('用量记录未能保存到此浏览器，请检查可用空间。'));
 function openRemake(entry){
@@ -585,7 +586,7 @@ function render(){
   if(last&&Object.hasOwn(stageNames,stage))viewingStageByWork[last]=stage;
  }
  const dest=new URL(location.href);
- for(const k of ['work','stage','reference','methods','tests','view','section'])dest.searchParams.delete(k);
+ for(const k of ['work','stage','reference','methods','tests','view','section','try'])dest.searchParams.delete(k);
  dest.hash='';
  if(selected){
   dest.searchParams.set('work',selected);
@@ -607,9 +608,9 @@ function render(){
  remake?.mount($('#studio-mount'),remakeEntry);
  remakeEntry=null;
  if(route==='models')mountCenter??=createCenter({esc,icon,modal,toast,getState:()=>state});
- if(route==='assistant')mountAssistant??=createAssistant({esc,icon,api,refresh,getState:()=>state,toast});
+ if(route==='assistant')mountAssistant??=createAssistant({esc,icon,api,refresh,getState:()=>state,toast,snapshotForm});
  mountCenter?.($('#models-mount'));
- mountAssistant?.($('#assistant-mount'));
+ mountAssistant?.($('#assistant-mount'),agentEntry);agentEntry=null;
  const scene=$('.sx-video-panel'),choices=$('.sx-result-hero .sx-locked-summary');
  if(scene&&choices)choices.before(scene);
  void loadProductFlow();
@@ -670,6 +671,7 @@ function snapshotForm(rid){
  <div id="data-fields">
  <div class="form-grid">
  ${field('video_id','视频 ID *','required placeholder="平台上的视频编号"')+field('account','发布账号','placeholder="如 @账号"')}
+ ${field('platform','发布平台','list="platform-options" placeholder="如 TikTok，留空沿用脚本平台"')}<datalist id="platform-options"><option>TikTok</option><option>Instagram</option><option>YouTube</option></datalist>
  ${field('published_at','发布时间','type="datetime-local"')+field('captured_at','数据采集时间 *',`required type="datetime-local" value="${localMinute()}"`)}
  ${field('traffic_source','流量来源','placeholder="如自然推荐、广告"')+field('views','播放量')}
  </div>
@@ -679,7 +681,7 @@ function snapshotForm(rid){
  ${field('product_clicks','商品点击数')+field('orders','订单数')+field('gmv','成交额')}
  </div>
  <details><summary>广告花费和盲评</summary><div class="form-grid">${field('ad_cost','广告花费')+field('blind_score_v0','盲评分')}</div></details></div>
- <div id="json-fields" hidden><label class="field">单条视频数据<textarea id="snapshot" name="snapshot" class="mono" rows="9" placeholder='{"video_id":"123","captured_at":"${localMinute()}","views":530}'></textarea></label><p class="hint">填写 video_id 和 captured_at，发布版本以上方选择为准。百分比填 0 到 100。</p></div>
+ <div id="json-fields" hidden><label class="field">单条视频数据<textarea id="snapshot" name="snapshot" class="mono" rows="9" placeholder='{"video_id":"123","platform":"TikTok","captured_at":"${localMinute()}","views":530}'></textarea></label><p class="hint">填写 video_id 和 captured_at，发布版本以上方选择为准。百分比填 0 到 100。</p></div>
  <div id="metric-error" role="alert"></div>
  <div class="form-foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" type="submit">保存数据</button></div></form>`);
 }
@@ -701,7 +703,7 @@ function metricError(f,err){
 }
 function rejectAssetForm(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(!usableAsset(a))return preview(key);modal('停用素材',`<form id="asset-reject-form" data-id="${esc(a.id)}"><p>${esc(a.title)}</p><div class="field"><label for="rejection-note">具体停用原因</label><textarea id="rejection-note" name="note" required minlength="8" autofocus placeholder="至少8字，说明错误、过期或不再适用的具体原因。"></textarea></div><p class="hint">原文件和历史记录保留，后续任务与制作不再使用这份素材。</p><div class="form-foot"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn danger">保存原因并停用</button></div></form>`);}
 async function preview(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(a.creative_reference)return creativeReferencePreview(a);let media='';const directUrl=assetFileUrl(a);const fetchSrc=directUrl||`/api/assets/${encodeURIComponent(a.id)}/file`;if(['.webp','.png','.jpg','.jpeg','.gif'].includes(a.extension))media=directUrl?`<img class="preview-large" src="${esc(directUrl)}" alt="${esc(a.title)}">`:`<div class="note">云端演示沙盒未打包该历史图片原件，保留元数据与指纹供查阅。</div>`;else if(videoAssets().includes(a)||a.extension==='.mp4')media=directUrl?`<video class="preview-large" controls src="${esc(directUrl)}"></video>`:`<div class="note">云端演示沙盒未打包该视频原件，保留元数据与指纹供查阅。</div>`;else if(['.mp3','.wav'].includes(a.extension))media=directUrl?`<audio controls src="${esc(directUrl)}"></audio>`:`<div class="note">云端演示沙盒未打包该音频原件。</div>`;else if(['.md','.txt','.csv','.json','.srt','.vtt'].includes(a.extension)){const text=await fetch(fetchSrc).then(r=>r.text());media=`<pre class="file-text">${esc(text.slice(0,24000))}</pre>`;}else media=directUrl?`<a class="btn" href="${esc(directUrl)}" target="_blank" rel="noopener">打开已登记文件</a>`:`<div class="note">该文件仅在本地索引中登记，云端沙盒未包含二进制原件。</div>`;modal('素材详情',`${media}<div class="section-heading"><h2>${esc(a.title)}</h2>${badge('muted',assetVerificationText(a))}</div><div class="metadata"><div><label>素材来源（用户声明）</label><p>${esc(originNames[a.origin]||originNames.unknown)}</p></div><div><label>使用状态</label><p>${esc(assetVerificationText(a))}</p></div>${!usableAsset(a)?`<div><label>停用原因</label><p>${esc(a.rejection_note||'未登记具体原因')}</p></div>`:''}<div><label>用途与备注</label><p>${esc(a.note||'未填写')}</p></div><div><label>标签</label><p>${esc(a.tags.join(' · ')||'未填写')}</p></div><div><label>原始文件</label><p>${esc(a.path)}</p></div><div><label>来源与范围</label><p>${esc(a.source_url||'本地文件')}<br>市场：${esc(a.market)} · 使用范围：${esc(a.rights)}</p></div><div><label>内容指纹</label><p>${esc(a.sha256)}</p></div></div>${usableAsset(a)?`<div class="card-actions">${videoAssets().includes(a)?`<button class="btn primary" data-remake-asset="${esc(a.id)}">拆解与复刻</button>`:''}<button class="btn danger" data-asset-reject="${esc(a.id)}">停用这份素材</button></div>`:''}`);}
-document.addEventListener('click',async e=>{if(e.target.closest('a'))return;const b=e.target.closest('button,[data-work],[data-asset],[data-toggle-pain],[data-pick-scene]');if(!b||b.dataset.desk)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.homeStat){route='tasks';selected=null;taskGroup=b.dataset.homeStat;taskSub='all';window.scrollTo(0,0);return render();}if(b.dataset.homeModule){const mod=b.dataset.homeModule;if(mod==='score')return window.__shixuDemo?.openEvalModal();if(mod==='needs')return document.querySelector('[data-new-product]')?.click();if(mod==='review'||mod==='ads'||mod==='shop'){route='diagnosis';selected=null;window.scrollTo(0,0);return render();}return workForm(null,{module:mod});}if(b.dataset.work||b.dataset.asset||b.dataset.route)$('#dialog').close();if(b.dataset.route){if(b.dataset.route==='library'&&route!=='library')category=search=methodFilter='';route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;if(!b.closest('.resume'))delete viewingStageByWork[b.dataset.work];window.scrollTo(0,0);return render();}if(b.dataset.stepStage){
+document.addEventListener('click',async e=>{if(e.target.closest('a'))return;const b=e.target.closest('button,[data-work],[data-asset],[data-toggle-pain],[data-pick-scene]');if(!b||b.dataset.desk)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.homeStat){route='tasks';selected=null;taskGroup=b.dataset.homeStat;taskSub='all';window.scrollTo(0,0);return render();}if(b.dataset.homeModule){const mod=b.dataset.homeModule;if(mod==='score')return window.__shixuDemo?.openEvalModal();if(mod==='needs')return document.querySelector('[data-new-product]')?.click();if(mod==='review'||mod==='ads'||mod==='shop'){route='diagnosis';selected=null;window.scrollTo(0,0);return render();}return workForm(null,{module:mod});}if(b.dataset.work||b.dataset.asset||b.dataset.route)$('#dialog').close();if(b.dataset.route){if(b.dataset.route==='assistant')agentEntry=b.dataset.checkWork?{workId:b.dataset.checkWork}:b.hasAttribute('data-check-queue')?'queue':null;if(b.dataset.route==='library'&&route!=='library')category=search=methodFilter='';route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;if(!b.closest('.resume'))delete viewingStageByWork[b.dataset.work];window.scrollTo(0,0);return render();}if(b.dataset.stepStage){
  const wid=b.dataset.workId||selected;
  if(state.works.find(x=>x.id===wid)?.module===b.dataset.stepStage)delete viewingStageByWork[wid];
  else viewingStageByWork[wid]=b.dataset.stepStage;
@@ -774,7 +776,7 @@ function filterInput(e){
 document.addEventListener('input',filterInput);
 document.addEventListener('compositionend',filterInput);
 document.addEventListener('change',e=>{const form=e.target.closest('#work-form');if(!form)return;if(e.target.name==='asset')form.querySelector('[data-chosen-count]').textContent='已选 '+form.querySelectorAll('[name=asset]:checked').length+' 份';if(e.target.name==='source_video_asset_id'){const frame=form.elements.last_frame_asset_id,frames=lastFrameAssets(e.target.value),selected=frames.some(a=>a.id===frame.value)?frame.value:'';frame.innerHTML=assetOptions(frames,selected,'请选择该视频的实际末帧');}if(['module','change_scope','source_video_asset_id'].includes(e.target.name))syncWorkScope();});
-document.addEventListener('submit',async e=>{const f=e.target;if(!['work-form','import-form','snapshot-form','asset-reject-form'].includes(f.id))return;e.preventDefault();const fd=new FormData(f),submit=f.querySelector('[type=submit]');if(submit)submit.disabled=true;try{if(f.id==='asset-reject-form'){const note=String(fd.get('note')||'').trim();if(note.length<8)throw Error('请填写至少8字的具体停用原因。');await api('/assets/'+encodeURIComponent(f.dataset.id)+'/reject','POST',{note});$('#dialog').close();await refresh();await preview(f.dataset.id);return toast('素材已停用，原文件和历史记录保留。');}if(f.id==='work-form'){const data=workPayload(f,fd);const w=f.dataset.id?await api('/works/'+f.dataset.id,'PATCH',data):await api('/works','POST',data);route='tasks';selected=w.id;toast('任务已保存。');}else if(f.id==='import-form'){const data=Object.fromEntries(fd);data.tags=String(data.tags||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean);delete data.file;const file=fd.get('file');if(file&&file.size){if(file.size>5*1024*1024)throw Error('上传文件请控制在5MB以内；较大文件可填写项目原路径。');const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(file);});await api('/upload','POST',{...data,name:file.name,base64});}else if(data.path)await api('/assets','POST',data);else if(data.content)await api('/notes','POST',data);else throw Error('请选择文件、填写原路径或保存笔记。');route='library';selected=null;category=search=methodFilter='';toast('已入库，原始证据和验证状态仍需核查。');}else if(f.id==='snapshot-form'){await api('/snapshots','POST',readSnapshot(fd));toast('数据快照已保存，缺失值保持未知。');}$('#dialog').close();await refresh();}catch(err){if(f.id==='snapshot-form')metricError(f,err);else toast(err.message);if(submit)submit.disabled=false;}});
+document.addEventListener('submit',async e=>{const f=e.target;if(!['work-form','import-form','snapshot-form','asset-reject-form'].includes(f.id))return;e.preventDefault();const fd=new FormData(f),submit=f.querySelector('[type=submit]');if(submit)submit.disabled=true;try{if(f.id==='asset-reject-form'){const note=String(fd.get('note')||'').trim();if(note.length<8)throw Error('请填写至少8字的具体停用原因。');await api('/assets/'+encodeURIComponent(f.dataset.id)+'/reject','POST',{note});$('#dialog').close();await refresh();await preview(f.dataset.id);return toast('素材已停用，原文件和历史记录保留。');}if(f.id==='work-form'){const data=workPayload(f,fd);const w=f.dataset.id?await api('/works/'+f.dataset.id,'PATCH',data):await api('/works','POST',data);route='tasks';selected=w.id;toast('任务已保存。');}else if(f.id==='import-form'){const data=Object.fromEntries(fd);data.tags=String(data.tags||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean);delete data.file;const file=fd.get('file');if(file&&file.size){if(file.size>5*1024*1024)throw Error('上传文件请控制在5MB以内；较大文件可填写项目原路径。');const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(file);});await api('/upload','POST',{...data,name:file.name,base64});}else if(data.path)await api('/assets','POST',data);else if(data.content)await api('/notes','POST',data);else throw Error('请选择文件、填写原路径或保存笔记。');route='library';selected=null;category=search=methodFilter='';toast('已入库，原始证据和验证状态仍需核查。');}else if(f.id==='snapshot-form'){const saved=await api('/snapshots','POST',readSnapshot(fd));if(route==='assistant')mountAssistant?.afterSave(saved);toast('数据快照已保存，缺失值保持未知。');}$('#dialog').close();await refresh();}catch(err){if(f.id==='snapshot-form')metricError(f,err);else toast(err.message);if(submit)submit.disabled=false;}});
 $('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog'))$('#dialog').close();});
 document.addEventListener('change', event => {
   if (!event.target.matches('#reference-source')) return;
@@ -838,10 +840,12 @@ api('/state').then(async data => {
   await preview(reference);
   document.querySelector('#dialog [data-reference-workbench]')?.click();
 }).catch(e=>{$('#app').textContent='工作台连接失败：'+e.message;});
+// Recheck time-based reminders even when no publication data has changed.
+let reminderMinute=Math.floor(Date.now()/60000);
 const isUiBusy=()=>Boolean(polling||$('#dialog')?.open||$('#demo-dialog')?.open||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName));
 const flushPendingRefresh=()=>{if(!pendingStateRefresh||isUiBusy())return;pendingStateRefresh=false;void refresh();};
 window.addEventListener('shixu:state-changed',()=>{if(isUiBusy()){pendingStateRefresh=true;return;}pendingStateRefresh=false;void refresh();});
 $('#dialog')?.addEventListener('close',flushPendingRefresh);
 $('#demo-dialog')?.addEventListener('close',flushPendingRefresh);
 document.addEventListener('focusout',()=>setTimeout(flushPendingRefresh,0));
-setInterval(async()=>{if(isUiBusy())return;polling=true;try{const next=await api('/state');if(JSON.stringify(next)!==JSON.stringify(state)){state=next;render();}}catch{}finally{polling=false;}},3500);
+setInterval(async()=>{if(isUiBusy())return;polling=true;try{const next=await api('/state');const minute=Math.floor(Date.now()/60000);const before=reminderMinute*60000;const tick=reminderMinute!==minute&&!selected&&['home','assistant'].includes(route);reminderMinute=minute;if(JSON.stringify(next)!==JSON.stringify(state)||tick&&JSON.stringify(scan(next))!==JSON.stringify(scan(state,before))){state=next;render();}}catch{}finally{polling=false;}},3500);

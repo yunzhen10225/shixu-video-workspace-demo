@@ -243,3 +243,12 @@ test('模型失败或回传失败后重复点击不能再次扣点或再次调�
   assert.equal(s.read().months[monthNow()].length,1);
   assert.equal(s.read().months[monthNow()][0].status,'unknown');
 });
+
+
+test('飞书私聊查询浏览器作品时交代数据边界，不生成误导性脚本卡',async()=>{
+  const s=sample();
+  await s.handle({...message,text:'登山杖的视频为什么没出单？'});
+  assert.equal(s.calls.length,0);assert.equal(s.cards.length,1);
+  assert.match(s.cards[0].text,/读不到浏览器/);
+  assert.equal(s.cards[0].action,undefined);
+});

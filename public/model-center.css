@@ -45,7 +45,7 @@
 .fa-layout{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(288px,1fr);gap:var(--gap);align-items:start}
 .fa-layout .stack{display:grid;gap:16px;min-width:0}
 .fa-main{min-height:530px;display:flex;flex-direction:column;gap:18px}
-.fa-welcome{text-align:center;margin:auto;max-width:410px;padding:24px 12px}
+.fa-welcome{text-align:center;margin:auto;max-width:480px;padding:24px 12px}
 .fa-welcome i{margin:0 auto 16px;width:48px;height:48px;border-radius:15px}
 .fa-welcome h2{font-size:21px}
 .fa :is(.fa-welcome,#fa-connect,#fa-recent,details) p{color:var(--muted);line-height:1.8;margin:9px 0 0}
@@ -60,7 +60,7 @@
 .fa .fa-history:last-child{padding-bottom:2px;border:0}
 .fa .fa-history:hover{color:var(--accent)}
 #fa-form .tabs{margin-bottom:12px}
-#fa-input{width:100%;min-height:110px;resize:vertical;display:block;line-height:1.7;margin-bottom:12px}
+#fa-input{width:100%;min-height:74px;resize:vertical;display:block;line-height:1.7;margin-bottom:12px}
 #fa-connect .btn{display:inline-flex;margin:15px 0 10px;text-decoration:none}
 .fa summary{cursor:pointer;font-weight:600}
 .fa details code{display:block;margin:7px 0;overflow-wrap:anywhere;font-size:12px;padding:10px;background:var(--soft);border-radius:7px}
@@ -83,3 +83,40 @@
 @media(max-width:800px){
  .sidebar .nav :is([data-route="models"],[data-route="assistant"]){display:none}
 }
+
+
+.fa #fa-follow p,.fa .ag-row small{color:var(--muted);font-size:13px;line-height:1.75}
+.fa #fa-follow p{margin:10px 0 0}
+.fa .fa-welcome .actions{margin-top:22px;justify-content:center}
+.fa .fa-card .actions{gap:14px;margin-top:14px;align-items:center}
+.fa .fa-card h3{line-height:1.55;overflow-wrap:anywhere;margin:0}
+.fa .ag-list{max-height:300px;overflow:auto}
+.fa .ag-row{display:flex;justify-content:space-between;text-align:left;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;gap:12px;width:100%;color:var(--ink);font:inherit}
+.fa .ag-row:hover{color:var(--accent)}
+.fa .ag-row span{overflow-wrap:anywhere;min-width:0}
+.fa .ag-row svg{width:15px;flex:none}
+.fa .ag-values{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:14px 0 10px}
+.fa .ag-values strong{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.fa .ag-response{border-left:3px solid var(--accent);padding:6px 14px;background:var(--card);border-radius:0 8px 8px 0;line-height:1.75}
+.fa .ag-response p{margin:6px 0}
+.fa .ag-table{font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto}
+.fa .ag-table>div{display:grid;grid-template-columns:minmax(120px,1.7fr) 1fr 1fr 1.2fr .7fr;min-width:410px;gap:6px;text-align:right;border-top:1px solid var(--line);padding:10px 12px;align-items:center}
+.fa .ag-table>div:first-child{border-top:none}
+.fa .ag-table>div>:first-child{text-align:left;justify-self:start;padding:0}
+.fa .ag-table .ag-low{background:var(--soft);color:var(--accent)}
+.fa .ag-preview{color:var(--ink);font:inherit;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);padding:10px 14px;border-radius:8px;line-height:1.55}
+.fa .ag-demo p{margin:8px 0 12px}
+.fa .ag-demo h3{margin-top:4px}
+.fa #fa-conversation,.fa .fa-main,.fa .fa-card{min-width:0}
+.fa #fa-conversation small,.fa .fa-card{overflow-wrap:anywhere}
+.fa .fa-main{min-height:542px}
+.fa #fa-form[hidden],.fa #fa-follow[hidden]{display:none}
+
+#ag-answer{display:flex;gap:8px;margin:10px 0}
+#ag-answer input{flex:1;min-width:0}
+.fa .ag-response small+strong{display:block;margin-top:6px}
+.fa .ag-table>div{padding-block:6px}
+.fa .ag-table button{min-height:28px}
+.fa .fa-main .fa-ask{padding-block:9px}
+.fa #fa-form .tabs{margin-bottom:8px}
+.fa #fa-input{margin-bottom:8px}

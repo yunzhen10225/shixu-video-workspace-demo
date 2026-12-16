@@ -106,7 +106,7 @@ function chooseSnapshot(w,optional){
   return select('snapshot_id','引用哪条快照',{'':optional?'不关联发布数据':'只核对执行，不引用数据',...Object.fromEntries(rows.map(s=>[s.id,
     [s.video_id,s.account,s.traffic_source,clock(s.captured_at),s.window_hours==null?'时窗未知':Math.floor(s.window_hours*10)/10+' 小时'].filter(Boolean).join(' · ')]))},reviewSnapshot(state,w,r)?.id||'');
 }
-function observe(w){
+export function observe(w){
   const r=active(ctx.getState(),w,'script');
   ctx.modal('记下观察与下一步',form('observe',w.id,`<input type="hidden" name="result_id" value="${h(r?.id)}">
     ${chooseSnapshot(w,true)}

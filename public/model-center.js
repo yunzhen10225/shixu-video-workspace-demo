@@ -54,7 +54,7 @@ export function createCenter({esc,icon,modal,toast,getState}){
   return `<section class="surface mc-panel"><div class="between"><h2>服务连接</h2>${action('refresh','刷新状态')}</div>
    ${table(['用途',isAdmin()?'默认模型与计费账号':'默认模型','接入状态',isGuest()?'当月记录':isAdmin()?'单次预留':'单次用量',...(isAdmin()?['已登记实付']:[]),'操作'],rows)}
    <p class="mc-note">已配置表示服务端已设置凭据。实际调用请查看用量明细。${isGuest()?'暂停及次数限制仅在此浏览器生效。':''}</p></section>
-   <div class="mc-links"><button data-route="assistant">${icon('link')}<span><b>飞书助手</b><small>输入需求，确认任务，查看结果</small></span>${icon('right')}</button>
+   <div class="mc-links"><button data-route="assistant">${icon('link')}<span><b>飞书助手</b><small>查作品、看复盘提醒或发起创作</small></span>${icon('right')}</button>
    <a href="http://127.0.0.1:8765/?models=1" target="_blank" rel="noopener noreferrer">${icon('device')}<span><b>本机模型管理</b><small>查看本机视频、配音与转写记录</small></span>${icon('right')}</a></div>`;
  }
  function usage(){

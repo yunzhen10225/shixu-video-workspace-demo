@@ -148,3 +148,14 @@ test('单一播放量不能推断市场阶段，失效和跨作品结果排除',
   ]});
   assert.doesNotMatch(requests[0].contents[0].parts[0].text,/跨作品|运行失败/);
 });
+
+
+test('助手只能选择已开放的只读核查，忽略模型返回的额外动作',async()=>{
+  const work={module:'agent',brief:'核对商品点击'}, action={tool:'traffic',question:'投放变化了吗？',test:'查投放起止日期。'};
+  const {code,data,requests}=await run(work,{...action,send:'fake'});
+  assert.equal(code,200);assert.equal(data.tool,'traffic');assert.equal(data.send,undefined);
+  assert.equal(requests[0].contents[0].parts[0].text,work.brief);assert.equal(requests[0].tools,undefined);
+  for(const invalid of [{tool:'publish'},{question:''},{tool:'__proto__'},{test:'x'.repeat(161)}]){
+    assert.equal((await run(work,{...action,...invalid})).code,502);
+  }
+});

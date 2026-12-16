@@ -1,6 +1,7 @@
 import {modelRequest} from './model-access.js';
 import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,active,prepare,reviewSnapshot} from './flow.js';
 import {record,byId,sourceNotes,snapshotNotes,logDesk,stageName,receiptNotes,version,line} from './process-log.js';
+import {evidence,agentInput,focusNames,runFocus} from './agent-tools.js';
 (() => {
   const STORAGE_KEY = 'shixu_demo_state_v1';
   const origFetch = window.fetch.bind(window);
@@ -123,6 +124,44 @@ import {record,byId,sourceNotes,snapshotNotes,logDesk,stageName,receiptNotes,ver
       saveState(true);return jsonResp(plan);
     }
     for (const snap of state.snapshots) if (/^snap-(demo-0[1-4]$|e2e-)/.test(snap.id)) Object.assign(snap,{demo:true,source:'demo',calibration_note:'模拟数据，不用于校准或判胜。'});
+    if(path==='/api/agent-check'&&method==='POST'){
+      const {choice,question,preview}=body;
+      const item=choice&&evidence(state,choice);
+      if(!item?.snap||item.snap.id!==choice.snapshotId||!Object.hasOwn(focusNames,choice.focus)||
+          item.row?.status==='check'||preview!==agentInput(item,question,choice.focus))
+        return jsonResp({error:'引用的记录已变化或待核对，请重新选取数据。'},409);
+      const {snap,work}=item;
+      const attempt=crypto.randomUUID();
+      const links={attempt,snapshot_id:snap.id,result_id:item.script?.id};
+      if(work){
+        record(state,work,'人工','请助手核查发布数据',[question,...snapshotNotes(snap)],links);
+        saveState();
+      }
+      let receipt;
+      try{
+        const response=await modelRequest('/api/demo/run-stage',{method:'POST',headers:{'content-type':'application/json'},
+          body:JSON.stringify({work:{module:'agent',brief:preview}})});
+        const reply=await response.json();
+        receipt=reply.usageReceipt;
+        if(!response.ok)throw Error(reply.error||'分析未完成。');
+        if(!Object.hasOwn(focusNames,reply.tool)||!reply.question||!reply.test)throw Error('未收到有效的核查指令。');
+        const latest=evidence(state,choice);
+        if(latest?.snap?.id!==snap.id||agentInput(latest,question,choice.focus)!==preview)throw Error('数据已变化，请重新核对。');
+        const fact=runFocus(state,item,reply.tool);
+        if(work){
+          record(state,work,'模型','助手核查 · '+focusNames[reply.tool],[fact,'待核实 · '+reply.question,'建议 · '+reply.test,...receiptNotes(receipt)],
+            {...links,receipt_id:receipt?.id,kind:'agent_check'});
+          saveState();
+        }
+        return jsonResp({tool:reply.tool,question:reply.question,test:reply.test,model:reply.model,fact,snapshotId:snap.id});
+      }catch(error){
+        if(work){
+          record(state,work,'系统','助手核查未完成',[error.message,...receiptNotes(receipt)],{...links,receipt_id:receipt?.id});
+          saveState();
+        }
+        return jsonResp({error:error.message},502);
+      }
+    }
     if(path==='/api/desk' && method==='POST'){
       try{
         const item=updateDesk(state,body);

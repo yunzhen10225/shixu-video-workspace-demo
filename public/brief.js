@@ -15,3 +15,15 @@ export function excerpt(result){
   const lines=(s?.shots||[]).slice?.(0,6)?.map?.(shot=>[shot.time_range,shot.visual,shot.voiceover].filter(Boolean).join('  '));
   return (lines?.filter(Boolean).join('\n')||String(result.report||result.summary||'').replace(/[|#*]/g,'').trim()).slice(0,1300);
 }
+
+
+// Lookups run against browser evidence only. Content creation still needs a confirmed card.
+export function intent(text){
+  const q=String(text||'').trim();
+  if(/^(?:请|帮我)?(?:需求调研|做调研|调研|写脚本|脚本|拆解视频|视频拆解|拆解|发布复盘|做复盘|复盘)[：:\s]/.test(q))return parseBrief(q.replace(/^请/,''),'script').module;
+  if(/(?:生成|起草|写|创作|出)(?:.{0,28})(?:脚本|分镜|口播|文案)|(?:脚本|分镜|口播|文案).{0,6}(?:生成|创作)/.test(q))return 'script';
+  if(/拆解|拆一下/.test(q))return 'breakdown';
+  if(/调研|市场研究/.test(q))return 'needs';
+  if(/^(?:请|帮我)?复盘.{0,80}(播放[量 ]*\d|数据如下)/.test(q))return 'review';
+  return 'lookup';
+}

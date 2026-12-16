@@ -83,6 +83,7 @@ export function parseMetrics(fields) {
   const data = {
     video_id, published_at, captured_at,
     result_id: fields.result_id ?? '',
+    ...(fields.platform!=null&&{platform:readText(fields,'platform','发布平台')}),
     account: readText(fields, 'account', '账号'),
     source: readText(fields, 'source', '数据来源') || 'manual',
     traffic_source: readText(fields, 'traffic_source', '流量来源') || '未知'

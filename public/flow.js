@@ -267,7 +267,10 @@ export function snapshot(state,body) {
     requireValue(typeof v==='number' && v>=0 && Number.isFinite(v) && (!['retention_3s','completion_rate','blind_score_v0'].includes(key)||v<=100),'请检查 '+key+'，使用非负数，百分比填 0 至 100。');
   }
   const work=state.works?.find(x=>x.id===r?.workId);
-  return {...raw,id:uid('snap'),demo:false,work_id:r?.workId||null,result_id:r?.id||null,platform:r?.basis?.platform||work?.platform||null,window_hours:hours};
+  const platform=clean(r?.basis?.platform||work?.platform);
+  const supplied=clean(raw.platform);
+  requireValue(!platform||!supplied||platform.toLowerCase()===supplied.toLowerCase(),'发布平台与脚本记录不一致，请核对所选版本。');
+  return {...raw,id:uid('snap'),demo:false,work_id:r?.workId||null,result_id:r?.id||null,platform:platform||supplied||null,window_hours:hours};
 }
 export function experiments(state,w,kind){
   const script=active(state,w,'script');
