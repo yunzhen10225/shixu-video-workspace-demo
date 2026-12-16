@@ -182,8 +182,8 @@ export function createAgent({getState,esc,api,refresh,icon,snapshotForm,describe
         <button type="button" class="btn small" data-work="${esc(work.id)}">打开作品</button></div></section>`;
     }
     if(!current)return `<div class="fa-welcome"><i>${icon('chat')}</i><h2>今天想做什么？</h2>
-      <p>可以查作品、写脚本，或直接说「导入素材」「查看用量」。</p>
-      <div class="actions">${button('用演示数据试试',()=>show({mode:'examples'},demoAsk),'btn primary')}${button('查我的作品',()=>show({mode:'choose'},'选择作品'),'btn')}</div></div>`;
+      <p>发来一个新品，我会先调研买家需求，再写分镜脚本。</p>
+      <div class="actions"><button type="button" class="btn primary" id="pf-sample">试试新品调研</button>${button('用演示数据试试',()=>show({mode:'examples'},demoAsk),'btn')}${button('查我的作品',()=>show({mode:'choose'},'选择作品'),'btn')}</div></div>`;
     const card=current.mode==='examples'?examples(state):['queue','choose'].includes(current.mode)?picker(state,rows):inspect(state,rows);
     return `<div class="fa-ask">${esc(current.question)}</div>${card}`;
   }

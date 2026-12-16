@@ -17,12 +17,12 @@ export function openTrialLedger(){
 }
 
 // Attach to the existing card consumer. The official CLI permits just one consumer per event.
-export async function connectPersonal({exe,owner,onError,readWorks,client=createPersonalClient({exe}),open=openTrialLedger}){
+export async function connectPersonal({exe,owner,onError,readWorks,products,client=createPersonalClient({exe}),open=openTrialLedger}){
   const auth=await client.status();
   if(!sameAccount(auth,owner)||!auth.identities.bot?.available)throw Error('请核对机器人与本人身份。');
   const ledger=open();
   let closed=false,stopText=null;
-  const agent=createPersonalAgent({owner,ledger,readWorks,send:data=>{
+  const agent=createPersonalAgent({owner,ledger,readWorks,products,send:data=>{
     if(closed)throw Error('连接已关闭。');
     return client.send(data);
   }});

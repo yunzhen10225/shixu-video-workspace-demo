@@ -1,3 +1,4 @@
+import {workHtml,mountProduct,mountProducts,queueHtml} from './product-agent.js';
 import './demo-adapter.js';
 import {createCenter} from './model-center.js';
 import {observation} from './attribution.js';
@@ -366,7 +367,7 @@ function tasks(){
   const rate=w=>{const s=progressOf(w).snap;return s?.window_hours>=72&&s.views>0&&s.product_clicks!=null?s.product_clicks/s.views:-1};
   items.sort((a,b)=>rate(b)-rate(a));
  }
- return pageTitle('作品任务',`<button class="btn" data-action="new">自定义任务</button>`+newProduct())+`<section class="surface">
+ return pageTitle('作品任务',`<button class="btn" data-action="new">自定义任务</button>`+newProduct())+`<section class="surface">${queueHtml("wide")}</section><section class="surface">
  <div class="tool-line">${filterSearch('task-search','搜索作品、方向或市场',taskSearch)}
  <select class="pick" aria-label="排列顺序" id="task-sort"><option value="recent">最近更新</option><option value="best" ${taskSort==='best'?'selected':''}>72 小时以上点击率</option></select></div>
  <div class="tabs">${Object.entries(groups).map(([id,t])=>`<button data-task-group="${id}" aria-pressed="${id===taskGroup}">${t}<small>${by(id).length}</small></button>`).join('')}</div>
@@ -546,7 +547,8 @@ function settings(){
  <div class="actions"><button class="btn primary" data-export-workspace>导出工作台记录</button><button class="btn" data-ux="arch">查看数据使用说明</button></div></section>
  <section class="surface"><h2>恢复初始示例</h2><p>当前浏览器中新建的内容和修改会被清除。</p><button class="btn danger" data-ux="reset">重置演示数据</button></section></div>`);
 }
-const pageViews={models:()=>'<div id="models-mount"></div>',assistant:()=>'<div id="assistant-mount"></div>',studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};
+let productId='';
+const pageViews={models:()=>'<div id="models-mount"></div>',assistant:()=>productId?workHtml(productId):'<div id="assistant-mount"></div>',studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};
 let remake,remakeEntry;
 let mountCenter,mountAssistant,agentEntry=new URL(location.href).searchParams.get('try')==='review'?'example':null;
 const agentPanel=document.createElement('dialog');
@@ -600,6 +602,7 @@ document.addEventListener('click',e=>{
 });
 function readLocation(){
  const params=new URL(location.href).searchParams, key=params.get('work'), view=params.get('view');
+ productId=view==='assistant'&&/^work-[\w-]+$/.test(params.get('product'))?params.get('product'):'';
  selected=state.works.some(w=>w.id===key)?key:null;
  route=selected?'tasks':params.get('methods')==='knowledge'?'methods':Object.hasOwn(pageViews,view)?view:'home';
  if(route==='settings')settingsTab=['integration','feishu','supervision'].includes(params.get('section'))?params.get('section'):'local';
@@ -620,14 +623,16 @@ function render(){
   const last=sessionRead('recent'),stage=sessionRead('stage');
   if(last&&Object.hasOwn(stageNames,stage))viewingStageByWork[last]=stage;
  }
+ if(route!=='assistant')productId='';
  const dest=new URL(location.href);
- for(const k of ['work','stage','reference','methods','tests','view','section','try'])dest.searchParams.delete(k);
+ for(const k of ['product','work','stage','reference','methods','tests','view','section','try'])dest.searchParams.delete(k);
  dest.hash='';
  if(selected){
   dest.searchParams.set('work',selected);
   if(viewingStageByWork[selected])dest.searchParams.set('stage',viewingStageByWork[selected]);
  }else if(route==='methods')dest.searchParams.set('methods','knowledge');
  else if(route!=='home')dest.searchParams.set('view',route);
+ if(productId)dest.searchParams.set('product',productId);
  if(route==='settings'&&settingsTab!=='local')dest.searchParams.set('section',settingsTab);
  if(dest.href!==location.href){
   if(!lastPage)history.replaceState(null,'',dest.href);
@@ -643,7 +648,8 @@ function render(){
  remake?.mount($('#studio-mount'),remakeEntry);
  remakeEntry=null;
  if(route==='models')mountCenter??=createCenter({esc,icon,modal,toast,getState:()=>state});
- if(route==='assistant'){agentPanel.close();assistant()}
+ if(route==='assistant'){agentPanel.close();if(productId)mountProduct($('[data-product-view]'));else assistant()}
+ if(route==='tasks'&&!selected)void mountProducts($('[data-product-queue="wide"]'));
  if($('#feishu-mount'))void mountFeishu($('#feishu-mount'),esc,toast);
  mountCenter?.($('#models-mount'));
  if(agentPanel.open)showAssistant();
@@ -741,7 +747,7 @@ function metricError(f,err){
 }
 function rejectAssetForm(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(!usableAsset(a))return preview(key);modal('停用素材',`<form id="asset-reject-form" data-id="${esc(a.id)}"><p>${esc(a.title)}</p><div class="field"><label for="rejection-note">具体停用原因</label><textarea id="rejection-note" name="note" required minlength="8" autofocus placeholder="至少8字，说明错误、过期或不再适用的具体原因。"></textarea></div><p class="hint">原文件和历史记录保留，后续任务与制作不再使用这份素材。</p><div class="form-foot"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn danger">保存原因并停用</button></div></form>`);}
 async function preview(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(a.creative_reference)return creativeReferencePreview(a);let media='';const directUrl=assetFileUrl(a);const fetchSrc=directUrl||`/api/assets/${encodeURIComponent(a.id)}/file`;if(['.webp','.png','.jpg','.jpeg','.gif'].includes(a.extension))media=directUrl?`<img class="preview-large" src="${esc(directUrl)}" alt="${esc(a.title)}">`:`<div class="note">云端演示沙盒未打包该历史图片原件，保留元数据与指纹供查阅。</div>`;else if(videoAssets().includes(a)||a.extension==='.mp4')media=directUrl?`<video class="preview-large" controls src="${esc(directUrl)}"></video>`:`<div class="note">云端演示沙盒未打包该视频原件，保留元数据与指纹供查阅。</div>`;else if(['.mp3','.wav'].includes(a.extension))media=directUrl?`<audio controls src="${esc(directUrl)}"></audio>`:`<div class="note">云端演示沙盒未打包该音频原件。</div>`;else if(['.md','.txt','.csv','.json','.srt','.vtt'].includes(a.extension)){const text=await fetch(fetchSrc).then(r=>r.text());media=`<pre class="file-text">${esc(text.slice(0,24000))}</pre>`;}else media=directUrl?`<a class="btn" href="${esc(directUrl)}" target="_blank" rel="noopener">打开已登记文件</a>`:`<div class="note">该文件仅在本地索引中登记，云端沙盒未包含二进制原件。</div>`;modal('素材详情',`${media}<div class="section-heading"><h2>${esc(a.title)}</h2>${badge('muted',assetVerificationText(a))}</div><div class="metadata"><div><label>素材来源（用户声明）</label><p>${esc(originNames[a.origin]||originNames.unknown)}</p></div><div><label>使用状态</label><p>${esc(assetVerificationText(a))}</p></div>${!usableAsset(a)?`<div><label>停用原因</label><p>${esc(a.rejection_note||'未登记具体原因')}</p></div>`:''}<div><label>用途与备注</label><p>${esc(a.note||'未填写')}</p></div><div><label>标签</label><p>${esc(a.tags.join(' · ')||'未填写')}</p></div><div><label>原始文件</label><p>${esc(a.path)}</p></div><div><label>来源与范围</label><p>${esc(a.source_url||'本地文件')}<br>市场：${esc(a.market)} · 使用范围：${esc(a.rights)}</p></div><div><label>内容指纹</label><p>${esc(a.sha256)}</p></div></div>${usableAsset(a)?`<div class="card-actions">${videoAssets().includes(a)?`<button class="btn primary" data-remake-asset="${esc(a.id)}">拆解与复刻</button>`:''}<button class="btn danger" data-asset-reject="${esc(a.id)}">停用这份素材</button></div>`:''}`);}
-document.addEventListener('click',async e=>{if(e.target.closest('a'))return;const b=e.target.closest('button,[data-work],[data-asset],[data-toggle-pain],[data-pick-scene]');if(!b||b.dataset.desk)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.homeStat){route='tasks';selected=null;taskGroup=b.dataset.homeStat;taskSub='all';window.scrollTo(0,0);return render();}if(b.dataset.homeModule){const mod=b.dataset.homeModule;if(mod==='score')return window.__shixuDemo?.openEvalModal();if(mod==='needs')return document.querySelector('[data-new-product]')?.click();if(mod==='review'||mod==='ads'||mod==='shop'){route='diagnosis';selected=null;window.scrollTo(0,0);return render();}return workForm(null,{module:mod});}if(b.dataset.work||b.dataset.asset||b.dataset.route)$('#dialog').close();if(b.dataset.route){if(b.dataset.route==='settings'&&b.dataset.section)settingsTab=b.dataset.section;if(b.dataset.route==='assistant')agentEntry=b.dataset.checkWork?{workId:b.dataset.checkWork}:b.hasAttribute('data-check-queue')?'queue':null;if(b.dataset.route==='library'&&route!=='library')category=search=methodFilter='';route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;if(!b.closest('.resume'))delete viewingStageByWork[b.dataset.work];window.scrollTo(0,0);return render();}if(b.dataset.stepStage){
+document.addEventListener('click',async e=>{if(e.target.closest('a'))return;const b=e.target.closest('button,[data-work],[data-asset],[data-toggle-pain],[data-pick-scene]');if(!b||b.dataset.desk)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.homeStat){route='tasks';selected=null;taskGroup=b.dataset.homeStat;taskSub='all';window.scrollTo(0,0);return render();}if(b.dataset.homeModule){const mod=b.dataset.homeModule;if(mod==='score')return window.__shixuDemo?.openEvalModal();if(mod==='needs')return document.querySelector('[data-new-product]')?.click();if(mod==='review'||mod==='ads'||mod==='shop'){route='diagnosis';selected=null;window.scrollTo(0,0);return render();}return workForm(null,{module:mod});}if(b.dataset.work||b.dataset.asset||b.dataset.route)$('#dialog').close();if(b.dataset.route){productId='';if(b.dataset.route==='settings'&&b.dataset.section)settingsTab=b.dataset.section;if(b.dataset.route==='assistant')agentEntry=b.dataset.checkWork?{workId:b.dataset.checkWork}:b.hasAttribute('data-check-queue')?'queue':null;if(b.dataset.route==='library'&&route!=='library')category=search=methodFilter='';route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;if(!b.closest('.resume'))delete viewingStageByWork[b.dataset.work];window.scrollTo(0,0);return render();}if(b.dataset.stepStage){
  const wid=b.dataset.workId||selected;
  if(state.works.find(x=>x.id===wid)?.module===b.dataset.stepStage)delete viewingStageByWork[wid];
  else viewingStageByWork[wid]=b.dataset.stepStage;

@@ -1,4 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {parseProductRequest} from '../public/product-brief.js';
+import {productLink} from './product-workflow.mjs';
 import {intent,parseBrief,tasks} from '../public/brief.js';
 
 const valid=x=>typeof x==='string'&&Boolean(x.trim());
@@ -8,6 +10,7 @@ const block=text=>({tag:'div',text:plain(text)});
 const name='shixu_personal';
 const ttl=30*60*1000;
 const id=(...values)=>createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0,40);
+const linkTo=item=>({tag:'markdown',content:'[打开本机工作台 · 查看全过程]('+productLink(item.id)+')'});
 const shortcuts=['查看任务','只看草稿','只看待确认'];
 const inputCard=(heading,lines,token,button,placeholder,required)=>{
   function action(label,extra={},style='default'){
@@ -75,16 +78,21 @@ export async function runPersonalModel(work,request=fetch){
 }
 
 // Only approved personal events enter this function. A message by itself never triggers a model call.
-export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,clock=Date.now,readWorks}){
+export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,clock=Date.now,readWorks,products}){
   if(!/^ou_[a-zA-Z0-9_-]+$/.test(owner))throw Error('请先确认本机工作台的飞书接收人。');
   const log=(thread,step,detail)=>ledger.log({owner,thread,step,detail});
-  async function offer(thread,round,heading,lines,question='',again=false){
+  async function offer(thread,round,heading,lines,question='',again=false,item=null){
     const token=randomUUID();
-    const card=inputCard(heading,[...lines,'30 分钟内限用一次。查任务只读本机，其他提问会连同最近两轮模型对话交给拾序文字模型。'],
+    const card=inputCard(heading,[...lines,'30 分钟内限用一次。查任务只读本机。新品由本机工作台执行，普通提问使用云端对话。'],
       token,question?'确认提交':again?'继续提问':'发给拾序',again?'输入你的追问':'输入问题，比如这条视频怎么复盘？',!question);
+    if(item){
+      card.body.elements.splice(-2,1,linkTo(item));
+      card.body.elements.at(-1).elements.at(-1).text=plain(item.error?'继续任务':'提交改稿');
+      card.body.elements.at(-1).elements[0].placeholder=plain(item.error?'输入「继续」':'改稿：比如让开头更直接');
+    }
     const messageId=await send({owner,card,uuid:id(thread,round,token)});
     if(!valid(messageId))throw Error('飞书没有返回卡片编号。');
-    ledger.issue({owner,messageId,token,context:{thread,round,question},expiresAt:clock()+ttl});
+    ledger.issue({owner,messageId,token,context:{thread,round,question,workId:item?.id,version:item?.drafts.length},expiresAt:clock()+ttl});
     log(thread,'飞书已接收卡片',{messageId,round,heading});
     return {messageId,thread,round};
   }
@@ -97,7 +105,19 @@ export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,cloc
       const thread=randomUUID();
       const ask=event.text.length<=1000&&!/^(开始|新对话|你好|帮助|拾序)$/.test(event.text)?event.text:'';
       log(thread,'收到私聊',{messageId:event.messageId});
-      return offer(thread,1,ask?'核对问题':'新对话',[ask||'请在下方输入问题，最多 1000 字。'],ask);
+      if(products&&/^(?:查看|打开|继续)(?:上次|最近|最新)?新品(?:任务)?$/.test(ask)){
+        const found=products.list().filter(p=>!p.stale)[0];
+        if(!found)return offer(thread,1,'最近新品',['还没有新品。输入「新品：」加产品名试试。']);
+        const item=products.get(found.id);
+        return offer(thread,1,'最近新品',[item.title,item.error||(item.phase==='done'?'脚本第 '+item.drafts.length+' 版 · '+(item.drafts.at(-1)?.structured?.hook_line||'已保存'):'工作台正在处理。'),
+          item.error?'在此卡片输入「继续」，由本机工作台接着执行。':'输入「改稿：」和修改要求可以在原作品中生成新版。'],'',true,item);
+      }
+      const parsed=products&&parseProductRequest(ask);
+      if(parsed)return offer(thread,1,'新品 · 确认计划',[
+        parsed.title,parsed.market+' · '+parsed.platform+' · '+parsed.creative_requirements.max_duration_seconds+' 秒',
+        '调研买家需求 → 写分镜脚本 → 保存到同一件作品。最多两次文字调用，仅生成探索稿，不制作或发布视频。',ask
+      ],ask);
+      return offer(thread,1,ask?'核对问题':'新对话',[ask||'试试「新品：产品名，面向美国 TikTok，调研后写 15 秒英文脚本」。'],ask);
     }
     const context=ledger.claim({owner,messageId:event.messageId,token:event.token,now:clock()});
     if(!context)return null;
@@ -117,6 +137,53 @@ export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,cloc
         shown.map((w,i)=>(i+1)+'. '+String(w.title||'未命名').slice(0,80)+' · '+(labels[w.status]||'状态待核对')).join('\n'),
         '可以继续输入「只看草稿」「只看待确认」或「查看任务」。本次未调用模型。'
       ],'',true);
+    }
+    const product=products&&parseProductRequest(question);
+    if(product&&!context.question)return offer(thread,round,'新品 · 确认计划',[
+      product.title,product.market+' · '+product.platform+' · '+product.creative_requirements.max_duration_seconds+' 秒',
+      '工作台会保存原始要求、调研依据和脚本探索稿。最多调用两次文字模型，不启动视频生成。'
+    ],question);
+    if(product||context.workId&&products){
+      const edit=!product&&question.match(/^(?:改稿|修改脚本|重写脚本)[：:\s]+([\s\S]+)/);
+      const resume=!product&&/^继续(执行|任务)?[。！]?$/.test(question);
+      if(!product&&!edit&&!resume&&context.workId){
+        const item=products.get(context.workId);
+        if(item)return offer(thread,round,'请核对操作',[item.title,item.error?'请在下方输入「继续」。':'修改脚本请以「改稿：」开头，普通问题可以直接发私聊。','本次没有调用模型。'],'',true,item);
+      }
+      const info={via:'feishu',thread,requestId:event.messageId,actor:owner};
+      if(product||edit||resume){
+        const relay=async(which,item)=>{
+          if(which==='result'){
+            const draft=item.drafts.at(-1);
+            const lines=item.error?[item.title,item.error,'输入「继续」可以从未完成的步骤接着执行。']:[
+              item.title+' · '+item.creative_requirements.max_duration_seconds+' 秒 · 探索稿',
+              ...draft.structured.shots.slice(0,10).map(s=>[s.time_range,s.visual,s.voiceover].filter(Boolean).join('  ').slice(0,350)),
+              '输入「改稿：」加要求，沿用同一份调研。'
+            ];
+            const response=await offer(thread,round+1,item.error?'任务未完成':'脚本第 '+item.drafts.length+' 版',lines,'',true,item);
+            return response.messageId;
+          }
+          const research=item.research?.structured;
+          const lines=which==='start'?[item.title,item.research?'正在沿用原调研修改脚本。':resume?'正在原作品上继续调研。':'已在工作台建档，正在调研买家需求。']:
+            [item.title,'待验证的需求 · '+research.pains[0].tag,'候选场景 · '+research.real_scenes[0].scene_name,
+             '调研已保存。正在起草分镜，待核实内容不作为商品承诺。'];
+          const card={schema:'2.0',config:{update_multi:true,enable_forward:false},
+            header:{template:'green',title:plain('拾序  ·  '+(which==='start'?'任务已接收':'调研完成'))},
+            body:{elements:[...lines.map(block),linkTo(item)]}};
+          const messageId=await send({owner,card,uuid:id(thread,round,which,event.messageId)});
+          log(thread,'工作台进度',{workId:item.id,messageId,which});
+          return messageId;
+        };
+        try{
+          const job=product?products.begin({...info,text:question},relay):
+            products.revise({...info,id:context.workId,version:context.version,change:edit?.[1]||''},relay);
+          log(thread,'工作台已接手',{workId:job.item.id,messageId:event.messageId,round});
+          await job.done;
+          return null;
+        }catch{
+          return offer(thread,round,'请核对原作品',['任务或版本已变化，请在工作台查看最新结果。']);
+        }
+      }
     }
     const history=ledger.history(owner,thread);
     let work;

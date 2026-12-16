@@ -88,6 +88,7 @@ import {evidence,agentInput,focusNames,runFocus} from './agent-tools.js';
   window.fetch = async (input, init = {}) => {
     const rawUrl = typeof input === 'string' ? input : input.url;
     const url = new URL(rawUrl, location.origin);
+    if(url.origin!==location.origin)return origFetch(input,init);
     const path = url.pathname;
 
     // Allow real serverless /api/demo/* routes to hit backend
