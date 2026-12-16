@@ -19,9 +19,21 @@ export function scripts(state){
   });
 }
 const norm=x=>String(x||'').toLowerCase().replace(/[\s，。？、：！“”【】·|｜]/g,'');
+// A direct request to inspect a field on the selected video outranks earlier model suggestions.
+export function requestedFocus(text){
+  const parts=String(text||'').split(/[。！？?!，,；;\n]/).reverse();
+  for(const part of parts){
+    if(!/查|核对|看|多少|几次|怎么|多久|是否|何时|什么时候|能确定|对照|比一比|来自|占比|哪|呢|吗/.test(part))continue;
+    if(/推荐|投放|流量|渠道|广告|来源/.test(part))return 'traffic';
+    if(/开头|首句|对照|版本|开场/.test(part))return 'opening';
+    if(/时间|小时|到期|何时|多久|什么时候/.test(part))return 'timing';
+    if(/点击|出单|订单|成交|播放|转化/.test(part))return 'sales';
+  }
+  return null;
+}
 export function resolveAsk(state,query,context={},rows=scan(state)){
   const q=norm(query);
-  if(/演示|示例|模拟/.test(q)&&!/不要|不用|别用/.test(q))return {mode:'examples'};
+  if((context.mode!=='example'||/全部演示|所有演示|换一/.test(q))&&/演示|示例|模拟/.test(q)&&!/不要|不用|别用/.test(q))return {mode:'examples'};
   if(/到期|待办|需要复盘|哪些.*复盘|今天.*任务|该复盘|待复盘|待处理|提醒|所有.*视频/.test(q))return {mode:'queue'};
   const picks=[...rows,...scripts(state).filter(({work,script})=>!rows.some(r=>r.workId===work.id&&r.resultId===script.id))
     .map(({work,script})=>({workId:work.id,resultId:script.id}))];
@@ -35,7 +47,9 @@ export function resolveAsk(state,query,context={},rows=scan(state)){
     const source=norm([w?.title,w?.brief,script?.report,row.account].filter(Boolean).join('｜'));
     return terms.some(t=>source.includes(t));
   });
-  const focus=/首句|开头|对照|比一比|版本/.test(q)?'opening':/广告|推荐|投放|流量|渠道/.test(q)?'traffic':/多久|何时|时间|几小时|什么时候/.test(q)?'timing':'sales';
+  const direct=requestedFocus(query);
+  if(direct&&!exact.length&&['one','example'].includes(context.mode)&&!/(?:其他作品|所有|全部|换一|换个|换成|真实作品)/.test(q)&&(!selected.length||/这条|这版|它的|刚才/.test(q)))return {...context,focus:direct};
+  const focus=direct||(/首句|开头|对照|比一比|版本/.test(q)?'opening':/广告|推荐|投放|流量|渠道/.test(q)?'traffic':/多久|何时|时间|几小时|什么时候/.test(q)?'timing':'sales');
   const pointer=/^(?:那|它|这|刚才|接着|继续|怎么|哪|为什么|看|查|帮我|再|下一|有什么|还有|能不能|补|记录|我想|给我|首句|开头|对照|流量|订单|商品|点击|成交|播放|广告|推荐|发布|数据)/.test(q);
   if(selected.length===1)return {mode:'one',...selected[0],focus};
   if(!exact.length&&context.mode==='examples'&&/哪|订单|成交|点击|商品|播放|比较/.test(q)){
@@ -70,7 +84,7 @@ export function runFocus(state,item,focus){
   const {row,work,script,snap:s,example}=item;
   if(!s)return '这版还没有关联发布记录。请先核对实际发布的版本，再补数据。';
   if(focus==='timing')return '发布于 '+stamp(s.published_at)+'，采集于 '+stamp(s.captured_at)+'。'+(row?.dueAt?'满 72 小时的时间为 '+stamp(row.dueAt)+'。':'');
-  if(focus==='traffic')return [s.traffic_source||'来源未知','广告花费 '+fmt(s.ad_cost),'推荐流量占比未记录。不能从播放量反推推荐量。'].join(' · ');
+  if(focus==='traffic')return ['广告花费 '+fmt(s.ad_cost),'推荐流量占比未记录。不能从播放量反推推荐量。请补同一时段的推荐播放次数或后台来源占比。'].join(' · ');
   if(focus==='opening'){
     const group=work&&experiments(state,work,'opening-tests')[0];
     if(!group)return '没有与这版关联的首句实验。需要保留相同画面和正文，单独更换首句再对照。';

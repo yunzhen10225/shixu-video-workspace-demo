@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {snapshot} from '../public/flow.js';
 import {parseMetrics} from '../public/metric-input.js';
 import {intent} from '../public/brief.js';
-import {resolveAsk,scan,evidence,runFocus,agentInput,rate} from '../public/agent-tools.js';
+import {requestedFocus,resolveAsk,scan,evidence,runFocus,agentInput,rate} from '../public/agent-tools.js';
 
 const sample=()=>({
   works:[{id:'w',title:'登山杖选购',platform:'TikTok'},{id:'z',title:'旅行版'}],
@@ -60,4 +60,18 @@ test('旧稿能补齐发布平台，新导入数据不能悄悄改写脚本平�
   assert.equal(snapshot(state,{...fields,result_id:'two'}).platform,'Instagram');
   assert.throws(()=>snapshot(state,{...fields,result_id:'sc'}),/平台与脚本/);
   assert.throws(()=>parseMetrics({...raw,platform:123}),/发布平台/);
+});
+
+test('追问明确指定来源时留在同一条视频，即使前一句在讨论成交目标',()=>{
+ const state=sample();
+ const question='这条演示视频没有设定成交目标。先帮我核对流量来源，能确定有多少播放来自推荐吗？';
+ const demo={mode:'example',snapshotId:'snap-demo-01',focus:'sales'};
+ const choice=resolveAsk(state,question,demo);
+ assert.deepEqual(choice,{...demo,focus:'traffic'});
+ assert.match(runFocus(state,evidence(state,choice),choice.focus),/推荐流量占比未记录/);
+ assert.equal(requestedFocus(question),'traffic');
+ assert.equal(requestedFocus('期间没有开启广告'),null);
+ assert.equal(requestedFocus('先别查推荐，什么时候到期？'),'timing');
+ assert.equal(requestedFocus('看看开头有没有可比版本'),'opening');
+ assert.equal(requestedFocus('成交几次？'),'sales');
 });

@@ -1,4 +1,4 @@
-import {scan,pending,stamp,dueLabels,evidence,runFocus,resolveAsk,rate,focusNames,agentInput} from './agent-tools.js';
+import {requestedFocus,scan,pending,stamp,dueLabels,evidence,runFocus,resolveAsk,rate,focusNames,agentInput} from './agent-tools.js';
 import {observe} from './desk.js';
 import {demo} from './attribution.js';
 import {localMinute} from './metric-input.js';
@@ -20,7 +20,12 @@ export function createAgent({getState,esc,api,refresh,icon,snapshotForm,root,dra
     const item=current&&evidence(getState(),current);
     if(!answer||running||!item?.snap||item.snap.id!==reply?.snapshotId)return;
     const choice={...current,snapshotId:item.snap.id};
-    const question=[current.question,'上轮待核实的问题 · '+reply.question,'用户补充（未经核实） · '+answer].join('\n');
+    const focus=requestedFocus(answer);
+    if(focus){
+      show({...choice,focus},answer);
+      return;
+    }
+    const question=['本轮用户补充（未经核实） · '+answer,'上一轮助手追问 · '+reply.question,'最初问题 · '+current.question].join('\n');
     preview={choice,question,answer,preview:agentInput(item,question,choice.focus)};
     error='';draw();
   });
