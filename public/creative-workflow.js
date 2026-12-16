@@ -22,7 +22,7 @@ export function creativeWorkPanel(work, assets, esc, roles) {
       return part && asset ? `<div class="activity"><div><button class="small-link" data-asset="${esc(asset.id)}">${title} · ${esc(asset.title)}</button><p>${esc(part.use)}</p></div></div>` : '';
     }).join('') : ''}
     <div class="card-actions"><button class="btn primary" data-creative-plan="${esc(work.id)}">选择创作参考</button>
-      <button class="btn" data-opening-tests="${esc(work.id)}">开头与节奏测试</button></div>
+      <button class="btn" data-opening-tests="${esc(work.id)}">查看开头对照</button></div>
   </section>`;
 }
 
@@ -340,7 +340,7 @@ export function initCreativeWorkflow({ getState, api, refresh, modal, esc, toast
             ${attached(attachments.find(row => row.code === item.version_code))}
             ${item.publication ? `<p>${esc(item.publication.platform)} · ${esc(item.publication.video_id)}</p>` : ''}
             ${latest ? `<p>${esc(latest.window_hours)} 小时 · ${esc(snapshotText(latest))}</p>` : ''}</div>
-            ${button(item.publication ? '回填数据' : '登记发布', attrs)}</div>`;
+            ${button('关联发布数据',`data-desk="snapshot" data-owner="${esc(item.result_id)}"`)}</div>`;
         }).join('')}
         ${test.comparisons ? Object.entries(test.comparisons).map(([variant, comparison]) => {
           const label = test.variants[variant].version_code;
@@ -348,9 +348,7 @@ export function initCreativeWorkflow({ getState, api, refresh, modal, esc, toast
         }).join('') : compareSummary(test.comparison)}
       </section>`;
     };
-    show('开头与节奏测试', `<div class="card-actions">${button('建立产品测试', `data-product-test="${esc(key)}"`, true)}
-      ${button('单独做开头 A/B', `data-create-opening="${esc(key)}"`)}</div>
-      ${productTestPlan}
+    show('开头对照', `<p>从当前分镜「只换首句」创建版本，固定时间、画面和正文。对照时请核对账号、流量来源和发布窗口。</p>
       ${suites.map(suite => `<section class="panel"><h3>${esc(suite.plan.product)} · 五条 / 两组</h3>
         <p>${esc(suite.plan.buyer_question)}</p><p>画面证明 · ${esc(suite.plan.proof)}</p>
         <details><summary>素材和共用结尾</summary><p>${esc(suite.plan.materials)}</p><p>${esc(suite.plan.shared_ending)}</p></details>

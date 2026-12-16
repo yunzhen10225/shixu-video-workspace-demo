@@ -1,0 +1,51 @@
+.desk{font-size:14px;line-height:1.6;overflow-wrap:anywhere;min-width:0}
+.desk.overview{padding:18px 20px;border-top:3px solid #508364}
+.desk :is(p,ul){margin:6px 0 10px}
+.desk small{color:#586b60;font-size:12px}
+.desk details{border-top:1px solid #dce4de;margin-top:12px;padding:10px 0 0}
+.desk summary{cursor:pointer;font-weight:600;font-size:13px;color:#325840}
+.desk .field{margin:0 0 12px;display:grid;gap:5px;min-width:0;font-size:13px}
+.desk input:not([type=checkbox]),.desk select,.desk textarea{min-width:0;width:100%;border-radius:8px;background:white;color:#253a2f;border:1px solid #ccd7d0;padding:9px 10px;font:inherit}
+.desk input[type=checkbox]{flex:none;width:17px;height:17px;accent-color:#295b40}
+.desk :is(input,textarea,select):focus-visible{outline:2px solid #458c65;outline-offset:1px}
+.desk .desk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.desk fieldset{border:1px solid #d9e2d9;border-radius:10px;min-width:0;margin:14px 0}
+.method-row:not([hidden]){display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid #e4ece6}
+.method-row small:last-child{display:block;margin-top:4px}
+.method-row strong{color:#294a39}
+.method-pick{max-height:320px;overflow-y:auto;overscroll-behavior:contain}
+.desk .method-row:has(input:checked){background:#eff7f0}
+.desk-line,.desk-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.desk-line{justify-content:space-between;font-size:16px}
+.desk-actions{margin-top:10px}
+.desk-actions button,.desk .btn{white-space:normal;height:auto;max-width:100%;line-height:1.5;padding:7px 12px}
+.desk-check{margin-top:14px;padding:12px 14px;border-radius:9px;background:#eef6ee;color:#214933;font-size:13px}
+.desk-check.pending{background:#fff4e4;color:#743916}
+.desk-check li+li{margin-top:5px}
+.desk-check ul{padding-left:18px}
+.desk-error{color:#9b431a}
+.desk-error:empty{display:none}
+.layout{grid-template-columns:224px minmax(0,1fr)}
+.sidebar,.page,.page>*,.sx-dual-workspace>*,.sx-fold-body,.panel,.method-row>span,.heading>*,.sx-meta-strip,.sx-step-btn,.sx-work-row>*,.sx-aside-inner,.form-grid>*,.modal-body,.hero>*{min-width:0}
+.sidebar{overflow-y:auto}
+.page,.modal-body{overflow-wrap:anywhere}
+.step-list,.table-wrap,.sx-shot-wrap,.report pre,.nav{max-width:100%;overflow-x:auto}
+.step-list>*{flex-shrink:0}
+.sx-step-btn{white-space:nowrap}
+dialog{max-width:calc(100vw - 24px)}
+.modal-body .form-foot,.heading,.card-actions,.sx-cta-bar,.sx-section .sx-sec-title{flex-wrap:wrap}
+@media(max-width:800px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .sidebar{overflow-y:visible}
+  .page{padding:18px 14px}
+  .sx-dual-workspace,.sx-pain-grid,.sx-sab-grid,.sx-two-col,.sx-hook-cta,.sx-sab-mini,.desk .desk-grid{grid-template-columns:minmax(0,1fr)}
+  .hero,.desk.overview,.modal-body{padding:16px}
+  .heading{gap:12px}
+  .heading .btn,.form-foot .btn,.sx-cta-bar .btn,.card-actions .btn,.hero .btn,.sx-task-tab,.sx-task-sub{max-width:100%;white-space:normal;height:auto}
+  .sx-task-tabs,.sx-task-subbar,.sx-task-subs,.sx-task-search,.sx-locked-summary,.sx-meta-strip,.sx-result-title-row,.sx-col-banner,.sx-fold>summary{flex-wrap:wrap}
+  .form-grid,.details,.sx-dual-workspace{grid-template-columns:minmax(0,1fr)!important}
+  .desk .desk-grid{gap:0}
+  .sx-cta-bar>*{min-width:0}
+  .desk .field{font-size:15px}
+  .desk .form-foot{gap:7px}
+}

@@ -171,7 +171,7 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
         <div id="flow-image-previews" class="sx-upload-grid" hidden></div>
       </div>
       <div class="field"><label for="flow-brief">补充背景、卖点或已知情况（选填）</label>
-        <textarea rows="2" id="flow-brief" name="brief" maxlength="4000" placeholder="例如：主打单手快拆 / 价格 $29.9 / 目标人群怕松动掉落。如果只有产品图，这里留空也可以，AI 会先联网帮你调研该国真实人群与痛点。"></textarea>
+        <textarea rows="2" id="flow-brief" name="brief" maxlength="4000" placeholder="例如：主打单手快拆 / 价格 $29.9 / 目标人群怕松动掉落。如果只有产品图，这里留空也可以，系统会尝试检索，未核实的信息将保留为假设。"></textarea>
       </div>
       <div class="field"><label for="flow-duration">成片时长上限（秒）</label>
         <input id="flow-duration" type="number" name="duration" min="4" max="60" value="15" required></div>
@@ -181,7 +181,13 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
           <div class="asset-picker">${materials.map(asset =>
             `<label><input type="checkbox" name="asset_ids" value="${esc(asset.id)}">${esc(asset.title)}</label>`).join('')}</div>
         </div></details>` : ''}
-      ${submit('创建并开始需求研究')}</form>`);
+      <details class="sx-fold"><summary>补充证据与竞品情况</summary><div class="sx-fold-body">
+        <label class="field">需求原话与出处<textarea name="sources" placeholder="每行一条，附直达网址"></textarea></label>
+        <label class="field">已核实的商品事实<textarea name="proof" placeholder="只填同款规格和实测结果"></textarea></label>
+        <label class="field">竞品阶段与渠道机会<textarea name="marketSignal" placeholder="时间、变化、出处与反例"></textarea></label>
+      </div></details>
+      <p class="hint">运行会将填写的内容和所选资料的文字说明交给 AI。请勿填写隐私信息。</p>
+      <div class="form-foot"><button type="submit" class="btn" value="draft">先存草稿</button><button type="submit" class="btn primary" value="run">创建并调研</button></div></form>`);
   }
 
   const workflowForm = (key, state, action, title, fields, label) => modal(title,
@@ -252,7 +258,7 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
     const form = event.target;
     if (form.id !== 'product-flow-form') return;
     event.preventDefault();
-    const button = form.querySelector('[type="submit"]');
+    const button=event.submitter||form.querySelector('[type="submit"]');
     button.disabled = true;
     const data = new FormData(form);
     const { flowKind, workKey } = form.dataset;
@@ -281,7 +287,7 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
         pendingImages = [];
         const assetIds = [...new Set([...uploadedIds, ...data.getAll('asset_ids')])];
         const work = await api('/works', 'POST', {
-          product_workflow: true, run: true, title, brief: data.get('brief'),
+          product_workflow: true, run: button.value!=='draft', strategy:{sources:data.get('sources'),marketSignal:data.get('marketSignal'),proof:data.get('proof')}, title, brief: data.get('brief'),
           market, platform,
           creative_requirements: { max_duration_seconds: Number(data.get('duration')), language: langMap[market] || 'en-US', max_wpm: 180 },
           asset_ids: assetIds

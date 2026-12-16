@@ -25,7 +25,7 @@ function loadDemoState() {
 const TOOLS = [
   {
     name: 'get_buyer_evidence',
-    description: '只读工具：从拾序素材库检索美区买家真实痛点证据与商品原件信息（带 SHA-256 内容指纹）。在写英文带货脚本前，必须先调用此工具获取真实依据，禁止凭空编造商品参数。',
+    description: '只读工具：从拾序素材库检索演示版需求线索与商品资料（带 SHA-256 内容指纹）。在写英文带货脚本前，必须先调用此工具获取真实依据，禁止凭空编造商品参数。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -43,7 +43,7 @@ const TOOLS = [
   },
   {
     name: 'get_ab_calibration',
-    description: '只读工具（长期业务记忆）：查询历史 72 小时 TikTok A/B 测试真实留存数据与 Bad Case 复盘教训，帮助新脚本避开历史翻车写法。',
+    description: '只读工具，返回开头实验的演示数据。不能据此判定真实成绩或更新评分标准。',
     inputSchema: {
       type: 'object',
       properties: {}
@@ -96,13 +96,14 @@ function runTool(name, args = {}) {
       retention_3s_pct: s.retention_3s,
       completion_rate_pct: s.completion_rate,
       orders: s.orders,
-      lesson: s.calibration_note
+      lesson: '仅供演示，实际效果未经验证'
     }));
     return {
       content: [{
         type: 'text',
         text: JSON.stringify({
-          memory_summary: '历史核心教训：前 2 秒必须出现手持实物近景动作证明（如单手开扣特写），纯口播会导致 3 秒留存跌至 19.2%；中段切镜节奏压缩至 1.8s/镜可显著拉升完播率 (+5.5pp)。',
+          demo: true,
+          memory_summary: '预置模拟数据，仅用于理解字段。不可用于经营判断或评分校准。',
           snapshots: snaps
         }, null, 2)
       }]

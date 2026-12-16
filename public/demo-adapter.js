@@ -1,3 +1,4 @@
+import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,active,prepare} from './flow.js';
 (() => {
   const STORAGE_KEY = 'shixu_demo_state_v1';
   const origFetch = window.fetch.bind(window);
@@ -101,7 +102,30 @@
       try { body = JSON.parse(init.body); } catch {}
     }
 
-    // 1. State & Export
+    const creative=path.match(/^\/api\/works\/([^/]+)\/creative-references(\/recommend)?$/);
+    if(creative&&method==='POST'){
+      const w=state.works.find(x=>x.id===creative[1]);
+      if(!w||inFlightWorks.has(w.id))return jsonResp({error:'当前无法修改参考。'},409);
+      const roles=Object.keys(state.creative_method_roles||{});
+      const refs=state.assets.filter(a=>a.status!=='rejected'&&a.use_status!=='rejected'&&!a.rejected_at);
+      if(creative[2])return jsonResp(Object.fromEntries(roles.map(role=>[role,refs.filter(a=>a.method_roles?.includes(role)).slice(0,3).map(a=>({reference_id:a.id,title:a.title,technique:a.note||a.title,reasons:['匹配参考类型，需人工核实'],unconfirmed_materials:[]}))])));
+      if(w.revision!==body.expected_revision)return jsonResp({error:'版本有更新，请重新选择。'},409);
+      const plan={buyer_question:body.buyer_question,material_notes:body.material_notes,available_asset_ids:body.available_asset_ids};
+      for(const role of roles){
+        const rid=body[role+'_reference_id'];
+        if(rid && refs.some(x=>x.id===rid))plan[role]={reference_id:rid,use:body[role+'_use']};
+      }
+      w.creative_reference_plan=plan;
+      saveState(true);return jsonResp(plan);
+    }
+    for (const snap of state.snapshots) if (/^snap-(demo-0[1-4]$|e2e-)/.test(snap.id)) Object.assign(snap,{demo:true,source:'demo',calibration_note:'模拟数据，不用于校准或判胜。'});
+    if(path==='/api/desk' && method==='POST'){
+      try{
+        const item=updateDesk(state,body);
+        saveState(true);
+        return jsonResp(item,201);
+      }catch(e){return jsonResp({error:e.message},400);}
+    }
     if (path === '/api/state' && method === 'GET') {
       return jsonResp(state);
     }
@@ -222,15 +246,17 @@
       work.updated_at = new Date().toISOString();
       saveState(true);
       try {
-        const previous_results = (state.results || []).filter(r => r.workId === work.id && !r.stale);
+        const payload=prepare(state,work);
         const resp = await origFetch('/api/demo/run-stage', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ work, previous_results })
+          body: JSON.stringify(payload)
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || '云端执行失败');
         if (work.status === 'cancelled') return;
+        if (['needs','script','production','review'].includes(runModule)) invalidate(state,work,runModule);
+        else for(const old of state.results) if(old.workId===work.id&&old.module===runModule) old.stale=true;
         work.revision = (work.revision || 0) + 1;
         work.status = 'ready';
         work.updated_at = new Date().toISOString();
@@ -243,6 +269,11 @@
           summary: data.summary,
           report: data.report,
           structured: data.structured || null,
+          script_id: payload.previous_results.find(r=>r.module==='script')?.id,
+          strategy: payload.work.strategy,
+          grounding_warning: data.grounding_warning || '',
+          method_ids: data.method_ids || [],
+          model: data.model,grounded_count:data.grounded_count,search_queries:data.search_queries,
           mode: data.mode || null,
           latency_ms: data.latency_ms || null,
           next: data.next,
@@ -261,10 +292,10 @@
           workId: work.id,
           module: runModule,
           revision: work.revision || 1,
-          status: 'ready',
-          summary: '本轮云端 AI 未完成（请检查 Vercel GEMINI_API_KEY 配置）',
-          report: `## 执行提示\n\n${err.message}\n\n请在 Vercel 项目 \`Settings → Environment Variables\` 中配置 \`GEMINI_API_KEY\` 并重新部署后，点击「运行本轮」即可真实联网运行。`,
-          next: '配置 Key 后点击「运行本轮」重试。',
+          status:'failed',failed:true,
+          summary:'本轮运行未完成',
+          report: String(err.message||'服务暂时不可用'),
+          next:'已保留上次结果，请稍后重试。',
           created_at: new Date().toISOString()
         });
         saveState(true);
@@ -289,9 +320,11 @@
         asset_ids: body.asset_ids || [],
         change_scope: body.change_scope || 'full',
         product_workflow: Boolean(body.product_workflow),
+        strategy: body.strategy||{},
         creative_requirements: body.creative_requirements || { max_duration_seconds: 15, language: 'en-US', max_wpm: 180 },
         updated_at: new Date().toISOString()
       };
+      if(body.run && runIssue(state,w,w.module))return jsonResp({error:runIssue(state,w,w.module)},409);
       state.works.unshift(w);
       state.activity.unshift({ type: 'work.created', created_at: new Date().toISOString() });
       saveState();
@@ -304,6 +337,10 @@
       const id = decodeURIComponent(workItemMatch[1]);
       const w = state.works.find(x => x.id === id);
       if (!w) return jsonResp({ error: '未找到对应作品任务' }, 404);
+      if (inFlightWorks.has(w.id)) return jsonResp({error:'请先暂停运行再修改。'},409);
+      const rework=['title','brief','market','platform','asset_ids','creative_requirements'].some(k=>body[k]!==undefined&&JSON.stringify(body[k])!==JSON.stringify(w[k]));
+      if(rework && w.product_workflow) invalidate(state,w,'needs');
+      else if(rework) invalidate(state,w,'script');
       if (body.title !== undefined) w.title = String(body.title).trim() || w.title;
       if (body.brief !== undefined) w.brief = String(body.brief);
       if (body.module !== undefined) w.module = body.module;
@@ -351,6 +388,8 @@
     if (workRun && method === 'POST') {
       const w = state.works.find(x => x.id === decodeURIComponent(workRun[1]));
       if (w && !inFlightWorks.has(w.id)) {
+        const issue=runIssue(state,w,w.module);
+        if(issue)return jsonResp({error:issue},409);
         void executeStageLive(w);
       }
       return jsonResp({ ok: true, running: true });
@@ -359,78 +398,45 @@
     const gateMatch = path.match(/^\/api\/works\/([^/]+)\/gate$/);
     if (gateMatch && method === 'GET') {
       const w = state.works.find(x => x.id === gateMatch[1]);
-      return jsonResp({
-        fingerprint: 'demo-fp-' + (w?.revision || 1),
-        can_advance: true,
-        invalid_reason: '',
-        preflight: {
-          requirements: w?.creative_requirements || { max_duration_seconds: 15, language: 'en-US', max_wpm: 180 },
-          issues: [],
-          warnings: ['云端沙盒模式：预检通过，展示真实门禁校验结构。']
-        },
-        requirements: [
-          { id: 'evidence_anchor', label: '买家痛点与商品物理证明已绑定原始证据指纹' },
-          { id: 'hook_clarity', label: '0-3秒停滑动作清晰，无夸大/违禁宣称' },
-          { id: 'pacing_wpm', label: '英文口播语速 <= 180 词/分，总时长 <= 15 秒' }
-        ],
-        receipt: null
-      });
+      return w?jsonResp({...checks(state,w),receipt:w.receipt?.fingerprint===checks(state,w).fingerprint?w.receipt:null}):jsonResp({error:'找不到作品'},404);
     }
     if (gateMatch && method === 'POST') {
       const w = state.works.find(x => x.id === gateMatch[1]);
-      if (w && body.decision === 'pass') {
-        w.research_approved = true;
-        saveState();
-      }
+      if(!w)return jsonResp({error:'找不到作品'},404);
+      const gate=checks(state,w);
+      if(body.decision==='pass'&&!gate.can_advance)return jsonResp({error:gate.invalid_reason},409);
+      if(body.fingerprint!==gate.fingerprint)return jsonResp({error:'版本已改变，请重新核对。'},409);
+      w.receipt={...body,fingerprint:gate.fingerprint,created_at:new Date().toISOString()};
+      saveState();
       return jsonResp({ ok: true, saved: true }, 201);
     }
 
-    const advRunMatch = path.match(/^\/api\/works\/([^/]+)\/advance-and-run$/);
-    if (advRunMatch && method === 'POST') {
-      const w = state.works.find(x => x.id === decodeURIComponent(advRunMatch[1]));
-      if (w) {
-        if (inFlightWorks.has(w.id)) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
-        const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
-        if (w.module === 'needs') w.research_approved = true;
-        if (body.user_choices) w.user_choices = body.user_choices;
-        if (next) w.module = next;
-        w.updated_at = new Date().toISOString();
-        saveState();
-        void executeStageLive(w);
-      }
-      return jsonResp(w || { ok: true });
-    }
-
-    const advMatch = path.match(/^\/api\/works\/([^/]+)\/advance$/);
-    if (advMatch && method === 'POST') {
-      const w = state.works.find(x => x.id === decodeURIComponent(advMatch[1]));
-      if (w) {
-        if (inFlightWorks.has(w.id)) return jsonResp({ error: '当前阶段仍在执行中，请稍候或先暂停任务。' }, 409);
-        const next = body.target_module || state.modules.find(m => m.id === w.module)?.next;
-        if (w.module === 'needs') w.research_approved = true;
-        if (body.user_choices) w.user_choices = body.user_choices;
-        if (next) w.module = next;
-        w.updated_at = new Date().toISOString();
-        saveState();
-        if (body.run) void executeStageLive(w);
-      }
-      return jsonResp(w || { ok: true });
+    const advance = path.match(/^\/api\/works\/([^/]+)\/(advance-and-run|advance)$/);
+    if (advance && method==='POST'){
+      const w=state.works.find(x=>x.id===decodeURIComponent(advance[1]));
+      if(!w)return jsonResp({error:'找不到作品'},404);
+      if(inFlightWorks.has(w.id))return jsonResp({error:'请等本轮结束。'},409);
+      if(body.fingerprint && body.fingerprint!==checks(state,w).fingerprint)return jsonResp({error:'版本已改变，请重新核对。'},409);
+      const next=body.target_module||state.modules.find(m=>m.id===w.module)?.next;
+      if(!state.modules.some(m=>m.id===next))return jsonResp({error:'请选择下一阶段。'},400);
+      const issue=runIssue(state,w,next);
+      if(issue)return jsonResp({error:issue},409);
+      w.module=next;w.updated_at=new Date().toISOString();
+      saveState();
+      if(body.run||advance[2]==='advance-and-run')void executeStageLive(w);
+      return jsonResp(w);
     }
 
     const adoptHookMatch = path.match(/^\/api\/works\/([^/]+)\/adopt-hook$/);
     if (adoptHookMatch && method === 'POST') {
       const wid = decodeURIComponent(adoptHookMatch[1]);
-      const r = (state.results || []).find(x => x.id === body.result_id && x.workId === wid) || (state.results || []).find(x => x.workId === wid && x.structured?.kind === 'script');
-      if (!r?.structured) return jsonResp({ error: '未找到对应脚本结果' }, 404);
-      const hook = String(body.hook_line || '').trim();
-      if (!hook) return jsonResp({ error: '开头不能为空' }, 400);
-      r.structured.hook_line = hook;
-      const shots = Array.isArray(r.structured.shots) ? r.structured.shots : [];
-      const firstVoIdx = shots.findIndex(sh => String(sh?.voiceover || '').trim());
-      const targetIdx = firstVoIdx >= 0 ? firstVoIdx : 0;
-      if (shots[targetIdx]) shots[targetIdx].voiceover = hook;
-      saveState(true);
-      return jsonResp({ ok: true });
+      const w=state.works.find(x=>x.id===wid);
+      if(!w||inFlightWorks.has(w.id))return jsonResp({error:'当前无法修改，请稍后再试。'},409);
+      try{
+        const result=editScript(state,w,body);
+        saveState(true);
+        return jsonResp(result);
+      }catch(e){return jsonResp({error:e.message},400);}
     }
 
     const frameSaveMatch = path.match(/^\/api\/works\/([^/]+)\/frames$/);
@@ -441,6 +447,7 @@
       w.generated_frames.unshift({
         id: 'frame-' + Date.now(),
         dataUrl: body.dataUrl,
+        script_id: body.script_id||null,
         scene_name: body.scene_name || '',
         model: body.model || '',
         used_scene_image: Boolean(body.used_scene_image),
@@ -455,7 +462,7 @@
     const pfMatch = path.match(/^\/api\/works\/([^/]+)\/product-workflow$/);
     if (pfMatch && method === 'GET') {
       const w = state.works.find(x => x.id === pfMatch[1]);
-      const resList = (state.results || []).filter(r => r.workId === w?.id);
+      const resList = (state.results || []).filter(r => r.workId === w?.id && !r.stale && !r.failed);
       const hasNeeds = resList.find(r => r.module === 'needs');
       const hasScript = resList.find(r => r.module === 'script');
       let stage = 'research';
@@ -470,7 +477,7 @@
         research_approved: Boolean(w?.research_approved),
         script_id: hasScript?.id || null,
         research: w?.product_research || null,
-        method_ids: [],
+        method_ids: hasScript?.method_ids||hasNeeds?.method_ids||w?.strategy?.methodIds||[],
         opening: hasScript ? { first_line: '（已基于当前脚本生成，可进入阶段验收或盲评）', alternative: '' } : null
       });
     }
@@ -479,7 +486,8 @@
     if (scriptExport && method === 'GET') {
       const [, exportWorkId, exportRunId] = scriptExport;
       const w = state.works.find(x => x.id === decodeURIComponent(exportWorkId));
-      const resItem = (state.results || []).find(r => r.id === decodeURIComponent(exportRunId));
+      const resItem = state.results.find(r=>r.id===decodeURIComponent(exportRunId)&&r.workId===w?.id&&r.module==='script'&&!r.failed);
+      if(!resItem)return jsonResp({error:'未找到这份脚本。'},404);
       let text = '';
       if (resItem?.structured?.kind === 'script') {
         const sc = resItem.structured;
@@ -508,32 +516,16 @@
       } else if (resItem?.report) {
         text = `# 拾序执行脚本导出\n# 作品：${w?.title || '未命名作品'}\n\n${resItem.report}`;
       } else {
-        text = [
-          '# 拾序执行脚本导出（云端沙盒脱敏版）',
-          '# 作品：TWSITTE 登山杖｜01｜先开扣再调节｜15秒（HookA 基准版）',
-          '# 语言：en-US | 时长上限：15s | WPM 上限：180 | 隔离盲评：84.5/100',
-          '',
-          '[0.0s - 2.8s | Hook · Close-up Flip Lock]',
-          'Visual: Macro close-up of thumb snapping aluminum flip-lock open on steep trail steps.',
-          'VO: Stop twisting stuck trekking poles mid-hike—watch this one-thumb flip lock snap tight in one second.',
-          'SFX: Crisp metallic click + trail crunch.',
-          '',
-          '[2.8s - 9.5s | Proof · Short Stair Grip Switch]',
-          'Visual: Continuous trail shot switching grip height twice on uneven stone stairs, full body weight press test.',
-          'VO: Going from uphill to short steep steps usually wrecks your rhythm. Flip, slide, lock—zero wobble under full body weight.',
-          '',
-          '[9.5s - 15.0s | Value & CTA]',
-          'Visual: Side-by-side stability glance + hikers moving smoothly downhill.',
-          'VO: Built with aviation aluminum so it holds firm when your knees need support. Tap the orange cart below to grab your pair.'
-        ].join('\n');
+        return jsonResp({error:'这一版没有可导出的脚本。'},404);
       }
-      const safeName = (w?.title || 'shixu-script').replace(/[^\w\u4e00-\u9fa5-]+/g, '-').slice(0, 32);
+      const safeName='shixu-v'+resItem.revision;
+      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
       return new Response(text, {
         status: 200,
         headers: {
           'content-type': 'text/plain; charset=utf-8',
           'content-disposition': `attachment; filename="${safeName || 'shixu-script'}.txt"`,
-          'x-script-sha256': 'demo-sha256-script'
+          'x-script-sha256':Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')
         }
       });
     }
@@ -541,104 +533,13 @@
     const expMatch = path.match(/^\/api\/works\/([^/]+)\/(opening-tests|product-tests)$/);
     if (expMatch && method === 'GET') {
       const [, workId, kind] = expMatch;
-      const suiteId = 'suite-demo-01';
-      const openingExpId = 'exp-demo-opening-01';
-      const pacingExpId = 'exp-demo-pacing-01';
-      if (kind === 'product-tests') {
-        return jsonResp([{
-          id: suiteId,
-          work_id: workId,
-          opening_experiment_id: openingExpId,
-          pacing_experiment_id: pacingExpId,
-          plan: {
-            product: 'TWSITTE 登山杖｜连续短阶换握（美区 15s）',
-            buyer_question: '连续短阶上下坡时，外锁能不能单手 1 秒开扣调节、承重不打滑？',
-            proof: '0–2.8s 近景单手拨开铝合金外锁 + 3–9s 连续台阶承重下压零松动实测',
-            materials: '商品实拍原件、美区 REI/TikTok 买家痛点证据（已脱敏）、室外石阶实拍镜头',
-            shared_ending: '9.5–15s 航空铝材轻量化收口 + 轻压力小黄车 CTA'
-          },
-          deliverables: { overview_asset_id: null, versions: [] }
-        }]);
-      }
-      return jsonResp([
-        {
-          id: openingExpId,
-          work_id: workId,
-          product_test_id: suiteId,
-          mode: 'opening_segment',
-          revision: 3,
-          is_current: true,
-          opening_end_seconds: 2.8,
-          shared_body: '2.8–9.5s 连续石阶换握承重实测 + 9.5–15s 航空铝材收口与小黄车 CTA（01/02/03 完全共用）',
-          shared_reference_ids: [],
-          variants: {
-            A: {
-              version_code: '01',
-              label: '基准版 · 单手开扣近景强动作（盲评 84.5）',
-              opening_segment: '0–2.8s 拇指单手拨开铝合金外锁特写 + 脆响：“Stop twisting stuck trekking poles mid-hike—watch this one-thumb flip lock.”',
-              reference_ids: [],
-              publication: { platform: 'TikTok', video_id: 'TT-US-01-先开扣再调节-HookA', published_at: '2026-11-18T14:00:00-05:00' },
-              snapshots: [{ window_hours: 72, captured_at: '2026-11-21T14:00:00-05:00', views: 14820, retention_3s: 41.6, completion_rate: 24.3, avg_watch_seconds: 9.8, product_clicks: 312, orders: 19 }]
-            },
-            B: {
-              version_code: '02',
-              label: '变体 · 新手长坡膝盖痛点切入（盲评 71.0）',
-              opening_segment: '0–2.8s 陡坡下撤护膝画面：“If your knees ache on short steep stairs, your twist-lock pole is slowing you down.”',
-              reference_ids: [],
-              publication: { platform: 'TikTok', video_id: 'TT-US-02-新手长坡防滑-HookB', published_at: '2026-11-18T14:05:00-05:00' },
-              snapshots: [{ window_hours: 72, captured_at: '2026-11-21T14:05:00-05:00', views: 6410, retention_3s: 28.4, completion_rate: 14.1, avg_watch_seconds: 6.4, product_clicks: 94, orders: 5 }]
-            },
-            C: {
-              version_code: '03',
-              label: '对照 · 纯口播无实物特写（盲评 76.0 · Bad Case）',
-              opening_segment: '0–2.8s 人物中景口播无手持特写：“Here is the #1 mistake beginners make with trekking poles on stairs.”',
-              reference_ids: [],
-              publication: { platform: 'TikTok', video_id: 'TT-US-03-纯口播对比-HookC', published_at: '2026-11-19T10:00:00-05:00' },
-              snapshots: [{ window_hours: 72, captured_at: '2026-11-22T10:00:00-05:00', views: 3190, retention_3s: 19.2, completion_rate: 8.7, avg_watch_seconds: 4.5, product_clicks: 31, orders: 1 }]
-            }
-          },
-          comparisons: {
-            B: { status: 'matched_window', window_hours: 72, metrics: { views: { A: 14820, B: 6410 }, retention_3s: { A: 41.6, B: 28.4 }, completion_rate: { A: 24.3, B: 14.1 }, product_clicks: { A: 312, B: 94 }, orders: { A: 19, B: 5 } } },
-            C: { status: 'matched_window', window_hours: 72, metrics: { views: { A: 14820, B: 3190 }, retention_3s: { A: 41.6, B: 19.2 }, completion_rate: { A: 24.3, B: 8.7 }, product_clicks: { A: 312, B: 31 }, orders: { A: 19, B: 1 } } }
-          }
-        },
-        {
-          id: pacingExpId,
-          work_id: workId,
-          product_test_id: suiteId,
-          mode: 'pacing',
-          revision: 3,
-          is_current: true,
-          shared_imagery: '沿用 01 基准版单手开扣近景开头（0–2.8s 完全一致），只改变中段切镜节奏',
-          shared_body: '共用 01 开头与 9.5–15s 结尾，对比 2.4s/镜 标准节奏 vs 1.8s/镜 快切节奏',
-          shared_reference_ids: [],
-          variants: {
-            A: {
-              version_code: '01',
-              label: '基准节奏 · 2.4s/镜（完播 24.3%）',
-              opening_segment: '正文切点：2.8s / 5.2s / 7.6s / 9.8s',
-              reference_ids: [],
-              publication: { platform: 'TikTok', video_id: 'TT-US-01-先开扣再调节-HookA', published_at: '2026-11-18T14:00:00-05:00' },
-              snapshots: [{ window_hours: 72, captured_at: '2026-11-21T14:00:00-05:00', views: 14820, retention_3s: 41.6, completion_rate: 24.3, avg_watch_seconds: 9.8, product_clicks: 312, orders: 19 }]
-            },
-            B: {
-              version_code: '04',
-              label: '快切节奏 · 1.8s/镜（盲评 88.0 · 完播 29.8%）',
-              opening_segment: '正文切点：2.8s / 4.6s / 6.4s / 8.2s / 9.8s（压缩中段切换间隔，完播率 +5.5pp）',
-              reference_ids: [],
-              publication: { platform: 'TikTok', video_id: 'TT-US-04-快剪节奏变体-Pacing1', published_at: '2026-11-22T16:00:00-05:00' },
-              snapshots: [{ window_hours: 72, captured_at: '2026-11-25T16:00:00-05:00', views: 19650, retention_3s: 44.2, completion_rate: 29.8, avg_watch_seconds: 11.2, product_clicks: 448, orders: 28 }]
-            }
-          },
-          comparisons: {
-            B: { status: 'matched_window', window_hours: 72, metrics: { views: { A: 14820, B: 19650 }, retention_3s: { A: 41.6, B: 44.2 }, completion_rate: { A: 24.3, B: 29.8 }, avg_watch_seconds: { A: 9.8, B: 11.2 }, product_clicks: { A: 312, B: 448 }, orders: { A: 19, B: 28 } } }
-          }
-        }
-      ]);
+      const w=state.works.find(x=>x.id===workId);
+      return jsonResp(w?experiments(state,w,kind):[]);
     }
 
     if (path === '/api/snapshots' && method === 'POST') {
-      const snap = { id: 'snap-demo-' + Date.now(), ...body };
+      let snap;
+      try{snap=snapshot(state,body);}catch(e){return jsonResp({error:e.message},400);}
       state.snapshots.unshift(snap);
       saveState();
       return jsonResp(snap, 201);
@@ -694,8 +595,8 @@
         </div>
       </div>
       <div class="eval-calib-box">
-        <h3>📊 真实复盘校准闭环（已预载至「复盘与诊断」页）</h3>
-        <p>对比 4 条美区实测快照：<strong>HookA（盲评 84.5）→ 3秒留存 41.6%</strong>；<strong>HookC（盲评 76.0）→ 3秒留存仅 19.2%</strong>，据此定位 Bad Case（前 2 秒缺少手持实物特写）并反哺下一版 Rubric 权重。</p>
+        <h3>如何对照发布记录</h3>
+        <p>页面中的四条登山杖数据为演示样例。实际效果请关联具体脚本和发布记录后核对。</p>
       </div>
     `);
   }
@@ -801,7 +702,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
           <p style="margin:8px 0">${escHtml(openCard?.text || '请确认当前脚本版本是否锁定并进入制作准备阶段。')}</p>
           <div class="feishu-kv">
             • 关联作品：TWSITTE 登山杖｜开头与节奏测试<br>
-            • 隔离盲评：84.5 分（防污染校验通过，tool_events=0）<br>
+            • 示例评分：84.5 分（防污染校验通过，tool_events=0）<br>
             • 当前状态：<strong>${openCard?.state === 'open' ? '等待负责人点击确认' : '已处理并回传工作台'}</strong>
           </div>
           <div class="card-actions">
@@ -912,7 +813,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
       let bodyHtml = '';
       if (step === 1) {
         bodyHtml = `<div class="e2e-box">
-          <h3>Step 1 · 自动抓取美区买家真实痛点（证据溯源防编造）</h3>
+          <h3>Step 1 · 模拟美区需求，仅用于演练</h3>
           <div class="e2e-grid3">
             ${currentData.pains.map(p => `<div class="e2e-mini"><strong>${escHtml(p.src)}</strong><p style="margin:6px 0;color:#20392e"><em>${escHtml(p.en)}</em></p><p style="margin:0;color:#5c6857">${escHtml(p.zh)}</p></div>`).join('')}
           </div>
@@ -921,7 +822,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
       } else if (step === 2) {
         bodyHtml = `<div class="e2e-box">
           <h3>Step 2 · 拆解爆款结构 → 控制变量生成 3 版开头脚本</h3>
-          <p class="hint" style="margin:0 0 10px">中后段演示与 CTA 完全共用，只换前 2.5 秒开头，确保发布后能归因出真实停滑变量：</p>
+          <p class="hint" style="margin:0 0 10px">中后段演示与 CTA 完全共用，只换前 2.5 秒开头，用于比较不同开头，仍需核对渠道与时间窗：</p>
           <div class="e2e-grid3">
             ${currentData.hooks.map(h => `<div class="e2e-mini ${escHtml(h.status)}"><strong>${escHtml(h.code)}</strong><p style="margin:6px 0 0">${escHtml(h.vo)}</p></div>`).join('')}
           </div>
@@ -958,16 +859,16 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
               <div class="feishu-kv">
                 • 放行版本：Hook A（盲评 ${escHtml(currentData.hooks[0].score)}）+ Hook B（盲评 ${escHtml(currentData.hooks[1].score)}）<br>
                 • 已自动拦截：Hook C（缺前 2 秒实物特写）<br>
-                • 发布计划：美西时间 18:00 定时自动发布至 TikTok，并在 72h 后自动回传数据至飞书。
+            <p>这里只模拟审批，不会实际发布或自动获取数据。</p>
               </div>
-              <button type="button" class="btn primary" id="e2e-approve-publish">✅ 批准发布并回传 72h 复盘数据 →</button>
+              <button type="button" class="btn primary" id="e2e-approve-publish">✅ 模拟发布并查看示例数据 →</button>
             </div>
           </div>
         </div>`;
       } else {
         bodyHtml = `<div class="e2e-box">
-          <h3>Step 6 · 72h 真实留存回流 & 自动写入工作台闭环</h3>
-          <p class="hint" style="margin:0 0 12px">数据已每日自动回传至飞书并同步入库「复盘与诊断」——验证 Hook A 强动作特写 3 秒留存遥遥领先：</p>
+          <h3>Step 6 · 72 小时模拟数据</h3>
+          <p class="hint" style="margin:0 0 12px">以下是模拟记录，未发布视频或同步飞书。</p>
           ${currentData.hooks.map(h => `<div class="e2e-bar-row">
             <span><b>${escHtml(h.code)}</b></span>
             <div class="e2e-track"><div class="e2e-fill ${h.status === 'warn' ? 'bad' : ''}" style="width:${Math.min(100, h.ret3s * 2)}%"></div></div>
@@ -994,7 +895,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         <div class="form-foot" style="justify-content:space-between;margin-top:10px;padding-top:14px">
           <button type="button" class="btn" id="e2e-prev" ${step === 1 ? 'disabled' : ''}>← 上一步</button>
           <div style="display:flex;gap:8px">
-            ${step < 6 ? `<button type="button" class="btn primary" id="e2e-next">${step === 5 ? '批准并看 72h 复盘 →' : '推进下一步 →'}</button>` : `<button type="button" class="btn primary" id="e2e-finish">关闭并在工作台查看结果</button>`}
+            ${step < 6 ? `<button type="button" class="btn primary" id="e2e-next">${step === 5 ? '模拟并看 72h 复盘 →' : '推进下一步 →'}</button>` : `<button type="button" class="btn primary" id="e2e-finish">关闭并在工作台查看结果</button>`}
           </div>
         </div>
       `);
@@ -1032,7 +933,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
           st.works.unshift({
             id: newWorkId,
             title: `${currentData.name}｜AI 全流程试跑`,
-            brief: `由「新产品 6 步全流程」自动生成：已完成美区痛点抓取、Hook A/B/C 控制变量脚本、7 维盲评（拦截 Hook C）、Cloudflare 批量出片与飞书审批发布。`,
+            brief: '模拟数据，仅演示从研究到复盘的流程。未执行发布、出片或回传。',
             module: 'review',
             status: 'ready',
             revision: 1,
@@ -1041,7 +942,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
             updated_at: new Date().toISOString()
           });
           st.snapshots.unshift({
-            id: 'snap-e2e-' + Date.now(),
+            demo:true, id: 'snap-e2e-' + Date.now(),
             video_id: `TT-US-NEW-${currentData.name.slice(0, 10)}-HookA`,
             captured_at: new Date().toISOString(),
             views: 16420,
@@ -1050,12 +951,12 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
             product_clicks: 368,
             orders: 22,
             blind_score_v0: currentData.hooks[0].score,
-            calibration_note: `新品全流程实测：Hook A 强动作特写 3s 留存 ${currentData.hooks[0].ret3s}%，远超被盲评拦截的纯口播 Hook C（${currentData.hooks[2].ret3s}%）。`
+            calibration_note: '流程演示用模拟数据，不能用于验证评分、商品或开头效果。'
           });
           st.activity.unshift({ type: 'work.created', created_at: new Date().toISOString() });
           saveState(true);
           committedToWorkspace = true;
-          toast(`已批准发布并将「${currentData.name}」写入工作台与复盘表`);
+          toast('已保存模拟记录，未向平台发布');
         }
         if (step < 6) { step++; renderFlow(); }
       };

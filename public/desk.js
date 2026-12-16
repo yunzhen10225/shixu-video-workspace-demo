@@ -1,0 +1,204 @@
+import {methods,coverage,videoIndex} from './methods.js';
+import {tiers,kinds,active,matched,checks,chooseMethods,experiments} from './flow.js';
+let ctx;
+const h=x=>ctx.esc(String(x??''));
+const button=(action,label,id='',primary=false,data='')=>`<button type="button" class="btn small ${primary?'primary':''}" data-desk="${action}" data-owner="${h(id)}" ${data}>${h(label)}</button>`;
+const field=(key,title,value='',placeholder='',required=false,area=false)=>`<label class="field"><span>${h(title)}</span>${area?`<textarea rows="2" name="${key}" placeholder="${h(placeholder)}" ${required?'required':''}>${h(value)}</textarea>`:`<input name="${key}" value="${h(value)}" placeholder="${h(placeholder)}" ${required?'required':''}>`}</label>`;
+const select=(key,title,items,val)=>`<label class="field"><span>${title}</span><select name="${key}">${Object.entries(items).map(([id,name])=>`<option value="${h(id)}" ${id===val?'selected':''}>${h(name)}</option>`).join('')}</select></label>`;
+const form=(action,id,content,label,extra='')=>`<form class="desk" data-edit="${action}" data-owner="${h(id)}">${content}<div class="form-foot"><button class="btn" type="button" data-close>取消</button>${extra}<button type="submit" class="btn primary">${label}</button></div><p class="desk-error" role="alert"></p></form>`;
+const methodCard=(m,selected)=>`<label class="method-row">${selected?`<input type="checkbox" name="methodIds" value="${m.id}" ${selected.includes(m.id)?'checked':''}>`:''}<span><strong>${h(m.title)}</strong> <small>${h(m.id)}</small><br>${h(m.rule)}<small>${h(m.when)} · ${h(m.boundary)}</small></span></label>`;
+const listItems=ls=>`<ul>${ls.map(x=>`<li>${h(x)}</li>`).join('')}</ul>`;
+function methodLibrary(){
+  const groupNames=Object.fromEntries(coverage.groups.map(g=>[g.id,g.title+' · '+g.videos+' 条 / '+g.cards+' 卡']));
+  ctx.modal('方法库',`<section class="desk"><p>${coverage.videos} 条视频分为 8 类。其中 ${coverage.sourceVideos} 条提炼出 ${coverage.cards} 张可用方法卡，另有 1 条驳回记录已排除。</p>
+  <div class="desk-grid">${select('group','分类',{'':'全部分类',...groupNames},'')}${field('keyword','搜索','', '如收纳、反例、开头')}</div>
+  <p data-total class="hint"></p><div data-cards></div></section>`);
+  const d=document.querySelector('#dialog .desk');
+  const filter=()=>{
+    const group=d.querySelector('[name=group]').value,word=d.querySelector('[name=keyword]').value.trim().toLowerCase();
+    const hit=m=>(!group||m.group===group)&&(!word||[...Object.values(m),groupNames[m.group].split(' · ')[0]].join(' ').toLowerCase().includes(word));
+    const cards=methods.filter(hit),sources=videoIndex.filter(hit);
+    d.querySelector('[data-total]').textContent=`匹配 ${cards.length} 张方法卡 · ${sources.length} 条匿名主题索引。方法需用自己的发布结果验证。`;
+    d.querySelector('[data-cards]').innerHTML=cards.map(m=>methodCard(m)).join('')+`<details><summary>查看匹配的主题索引</summary>${sources.map(x=>`<p>${h(x.id)} · ${h(groupNames[x.group].split(' · ')[0])} · ${h(x.tags?.join('、'))} ${h(x.methods.join(' '))}</p>`).join('')}</details>`;
+  };
+  d.addEventListener('input',filter);filter();
+}
+function showBank(){
+  const items=ctx.getState().materials||[];
+  ctx.modal('可复用素材与标准',`<section class="desk">${button('collect','添加一份素材','',true)}${Object.entries({...kinds,lesson:'人工确认的标准'}).map(([id,t])=>`<details ${items.some(m=>m.kind===id)?'open':''}><summary>${t} · ${items.filter(m=>m.kind===id).length}</summary>${items.filter(m=>m.kind===id).map(m=>`<article class="method-row"><span><strong>${h(m.title)}</strong><br>${h(m.text)}<small>适用 · ${h(m.when)} ${m.exception?' / 例外 · '+h(m.exception):''}<br>来源 · ${h(m.source)}</small></span></article>`).join('')}</details>`).join('')}</section>`);
+}
+function collection(w,idx,lesson=false){
+  const r=w&&active(ctx.getState(),w,lesson?'review':'breakdown');
+  const entry=(lesson?r?.structured?.lesson:r?.structured?.components?.[idx])||{};
+  ctx.modal(lesson?'核实后保存为标准':'收藏素材',form('collect',w?.id||'',`
+    <input type="hidden" name="result_id" value="${h(r?.id)}">
+    ${lesson?'<input type="hidden" name="kind" value="lesson">':select('kind','类型',kinds,entry.kind)}
+    ${field('title','名称',entry.title||'','如离开营地前的最后一步',true)}
+    ${field('text',lesson?'可复用的做法':'内容',entry.text,'保留动作和情绪，不照搬商品参数',true,true)}
+    ${field('when','在什么情况下使用',entry.when,'',true)}
+    ${field('source',lesson?'支持这条判断的原片或复测记录':'来源和位置',lesson?'':r?w.title+' v'+r.revision:'','写清视频与时间点，或记录出处',true)}
+    ${lesson?field('exception','反例或不适用情况','','',true):''}
+    <p class="hint">只保存在当前浏览器。选入具体方向后，生成时才会使用。</p>`,lesson?'我已核实，保存标准':'收藏'));
+}
+export function versionSelect(rid){
+  const state=ctx.getState();
+  return select('result_id','绑定脚本版本',{'':'暂不关联，仅保存数据',...Object.fromEntries(state.results.filter(x=>x.module==='script'&&!x.failed&&state.works.some(w=>w.id===x.workId)).map(r=>[r.id,(state.works.find(w=>w.id===r.workId)?.title||'')+' · v'+r.revision+' · '+(r.structured?.hook_line||r.summary||'').slice(0,26)]))},rid||'');
+}
+function direction(w,action,fromSelection){
+  const state=ctx.getState(), prior=w.strategy||{}, branch=action!=='plan';
+  const chosen=ctx.choices(w)||{}, pain=chosen.selected_pains?.[0],scene=chosen.selected_scene;
+  const useSelection=fromSelection||!prior.pain;
+  const stage=active(state,w,'needs')?.structured?.stage0_verdict;
+  const round=action==='research'?'2':action==='expand'?'3':String(prior.round||1);
+  const s={...prior,round,tier:useSelection?chosen.tier_key||prior.tier:prior.tier,pain:useSelection?pain?.summary_zh:prior.pain,scene:useSelection?scene?.scene_name:prior.scene};
+  if(useSelection && prior.pain && prior.pain!==s.pain)Object.assign(s,{sources:'',decision:'待补证',priority:''});
+  if(branch) Object.assign(s,{pain:'',priority:'',sources:'',scene:'',feedback:'',metric:'',decision:'待补证',methodIds:[]});
+  if(action==='research'){
+    s.pain=prior.pain||'';
+    s.feedback=prior.reviewNotes||'';
+    s.scene=prior.scene||'';
+  }
+  const suggested=chooseMethods({...w,strategy:s},'script');
+  const bank=state.materials||[];
+  const selected=branch?[]:w.materialIds||[];
+  const ordered=[...suggested,...methods.filter(m=>!suggested.includes(m))];
+  const body=`<p class="hint">${branch?'保留原方向、发布记录与历史版本。新方向单独起稿。':'改变方向或依据后，下游旧稿会归档。'}${stage?' 调研建议「'+h(stage.decision)+'」 · '+h(stage.rationale):''}</p>
+    <input type="hidden" name="round" value="${round}">
+    ${round!=='1'?field('feedback','上轮实际观察和这次要验证的问题',s.feedback,'如点击多却没人下单，回查用户对收纳袋尺寸的顾虑',true,true):''}
+    ${round==='3'?field('stableOrders','稳定出单的依据',branch?'':s.stableOrders,'时间、渠道、连续订单与异常情况',true):''}
+    <div class="desk-grid">${select('tier','卖给谁',tiers,s.tier||'high_intent')}${field('scene','在什么情境使用',s.scene,'如雨后收营，站在后备箱旁')}</div>
+    ${field('pain','为什么现在买 · 只写一个动机',s.pain,'如撤营时总塞不回收纳袋',true)}
+    ${field('priority','先讲什么，再讲什么',s.priority,'如先拍收拢入袋，再拍提走')}
+    ${field('sources','需求原话与出处',s.sources||(useSelection&&!branch&&pain?.source_url&&!pain.source_is_search&&pain.quote_original?pain.quote_original+' '+pain.source_url:''),'一行一条，保留原文和直达链接。推测不能当买家原话',false,true)}
+    ${field('proof','这款商品已核实的事实与证据',s.proof,'写明能拍到的动作、实测条件或规格出处。图片不能证明承重',false,true)}
+    ${field('marketSignal','竞品阶段与渠道机会',s.marketSignal,'可观察的竞争、流量、成本和反例',false,true)}
+    <div class="desk-grid">${field('metric','主要观察指标',s.metric,'如同渠道 72 小时商品点击率')}${select('decision','是否继续',{'待补证':'待补证','推进':'已核实，推进','暂缓/排除':'暂缓或排除'},s.decision||'待补证')}</div>
+    <details><summary>方法卡 · 系统推荐，可指定最多 5 张</summary>
+      <input type="search" placeholder="搜索方法或编号" data-filter-method aria-label="搜索方法">
+      <div class="method-pick">${ordered.map(m=>methodCard(m,s.methodIds||[])).join('')}</div></details>
+    ${bank.length?`<details><summary>复用其他作品的素材与标准</summary>${bank.map(m=>`<label class="method-row"><input type="checkbox" name="materialIds" value="${h(m.id)}" ${selected.includes(m.id)?'checked':''}><span>${h(kinds[m.kind]||'标准')} · ${h(m.title)}<small>${h(m.text)} · ${h(m.when)} ${h(m.exception)}</small></span></label>`).join('')}</details>`:''}
+    <p class="hint">运行时将向 AI 提交填写的资料和所选参考文字。仅使用可公开的内容。</p>`;
+  ctx.modal((branch?'另开方向':'确认购买方向')+' · 第 '+round+' 轮',form(branch?'branch':'plan',w.id,body,'保存方向',branch?'':'<button type="submit" class="btn" value="generate">保存并写脚本</button>'));
+  const f=document.querySelector('#dialog form');
+  f.picked=useSelection&&!branch?{pain,scene}:{};
+  f.querySelector('[data-filter-method]').oninput=e=>f.querySelectorAll('.method-pick label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase()));
+}
+
+function revise(w,hook){
+  const r=active(ctx.getState(),w,'script'), sc=r.structured;
+  const content=hook?field('hook','新首句','','只替换首镜口播，正文、画面和时间保持不变',true):field('seconds','总秒数',sc.duration_seconds,'',true)+sc.shots.map((sh,i)=>`<fieldset><legend>${h(sh.id||i+1)}</legend>${field('time_range'+i,'起止时间',sh.time_range,'0–3s',true)}${field('visual'+i,'画面',sh.visual,'',true,true)}${field('voiceover'+i,'口播',sh.voiceover,'可留空',false,true)}${field('visible_result'+i,'可见结果',sh.visible_result)}</fieldset>`).join('');
+  ctx.modal(hook?'只换前三秒':'修改分镜',form(hook?'hook':'edit',w.id,`<input type="hidden" name="result_id" value="${h(r.id)}">${content}<p class="hint">保留 v${r.revision}。保存后按新版本重新检查，原制作单留在历史中。</p>`,'另存为新版本'));
+}
+function feedback(w){
+  const state=ctx.getState(),r=active(state,w,'script'),snap=matched(state,w,r)[0],e=w.strategy?.reviewEvidence||{};
+  ctx.modal('按版本复盘',form('feedback',w.id,`<input type="hidden" name="result_id" value="${h(r.id)}">
+  <p>v${r.revision} · ${h(snap?snap.video_id:'还没有发布快照，可以先核查拍摄执行。')}</p>
+  ${field('footage','先核原片 · 哪一秒与脚本有差异',e.footage,'记录动作、语气、镜头和还原情况',false,true)}
+  ${field('feedback','再看内容 · 评论、顾虑与下一轮假设',w.strategy?.reviewNotes,'没有证据时留空',false,true)}
+  ${field('channels','流量与订单来源',e.channels,'分开自然推荐、广告与商品卡',false,true)}
+  ${field('costs','收入、退款与实际成本',e.costs,'含货品、履约、佣金、广告与制作费',false,true)}
+  <p class="hint">提交给 AI 时只用这一版的数据。未核对的内容保留为假设。</p>`,'生成复盘'));
+}
+function preflight(state,w,module){
+  const gate=checks(state,w,module),m=gate.metrics;
+  const errors=gate.preflight.issues, warnings=gate.preflight.warnings;
+  return `<div class="desk-check ${errors.length?'pending':''}"><strong>${errors.length?'修改后再继续':'计划检查通过，仍需核实实拍'}</strong>
+   ${m?`<p>${m.seconds} 秒 · ${m.words} ${m.wpm==null?'字词，需试读':`词 · 每分钟 ${m.wpm} 词，上限 ${m.limit} 词`}</p>`:''}
+   ${errors.length?listItems(errors):''}${warnings.length?`<details><summary>${warnings.length} 项拍摄提醒</summary>${listItems(warnings)}</details>`:''}</div>`;
+}
+function comparison(state,w) {
+  const group=experiments(state,w,'opening-tests')[0];
+  if(!group)return '';
+  const rows=Object.values(group.variants);
+  const ss=rows.map(row=>row.snapshots[0]);
+  const same=ss.every(x=>x?.window_hours>=72 && x.account && x.account===ss[0].account && x.traffic_source && x.traffic_source!=='未知'&& x.traffic_source===ss[0].traffic_source && Math.abs(x.window_hours-ss[0].window_hours)<1 && x.views>0 && x.product_clicks!=null);
+  return `<details open><summary>只换首句 · ${rows.length} 版</summary>${rows.map((v,i)=>`<p><strong>${h(v.version_code)}</strong> ${h(v.opening_segment)}<br><small>${ss[i]?h(ss[i].video_id)+' · 点击 '+h(ss[i].product_clicks??'未知')+' / 播放 '+h(ss[i].views??'未知')+(same?' · 点击率 '+(100*ss[i].product_clicks/ss[i].views).toFixed(2)+'%':''):'未绑定数据'}</small></p>`).join('')}
+  <small>${same?'仅供观察。自然发布差异不能直接归因于首句。':'需同账号、同来源、满 72 小时且窗口相差不足 1 小时，补齐播放和商品点击后对照。'}</small></details>`;
+}
+export function renderDesk(state,w,module,r){
+  const s=w.strategy||{},script=active(state,w,'script'),structured=script?.structured?.shots?.length;
+  const siblings=state.works.filter(x=>x.id!==w.id&&(x.product_id||x.id)===(w.product_id||w.id));
+  const attached=r?.method_ids||[];
+  const refs=attached.length?attached.map(id=>methods.find(m=>m.id===id)).filter(Boolean):chooseMethods(w,module);
+  const rev=r?.structured;
+  const controls=!['queued','running'].includes(w.status);
+  const focus=['needs','script','production','review'].includes(module);
+  return `<section class="panel desk overview">
+    ${focus?`<div class="desk-line"><strong>${s.pain?h(s.pain):'选一个购买动机'}</strong><small>第 ${h(s.round||1)} 轮 · ${h(s.decision||'待确认')}</small></div>
+     ${s.pain?`<p>${h([tiers[s.tier],s.scene,s.priority].filter(Boolean).join(' · '))}</p>`:''}
+     ${siblings.length?`<div class="desk-actions">${siblings.map(x=>button('open',x.strategy?.pain||x.title,x.id)).join('')}</div>`:''}
+     ${controls?`<div class="desk-actions">${button('plan',s.pain?'查看与修改方向':'确认购买方向',w.id,!s.pain)}
+       ${w.research_approved&&w.module==='needs'&&checks(state,w,'needs').can_advance?button('generate','按此方向写脚本',w.id,true):''}
+       ${s.pain?button('branch','另开购买动机',w.id):''}
+       ${structured?button('edit','修改分镜',w.id)+button('hook','只换首句',w.id):''}
+       ${script?button('snapshot','绑定发布数据',script.id)+button('feedback','按版本复盘',w.id):''}
+     </div>`:''}`:''}
+    ${r?.inherited_from?'<p class="hint">沿用了同一商品的调研资料。当前方向与证据单独确认。</p>':''}
+    ${r?.grounding_warning?`<p class="desk-error">${h(r.grounding_warning)}</p>`:''}
+    ${r?.structured&&['script','production'].includes(module)?preflight(state,w,module):''}
+    ${module==='script'?comparison(state,w):''}
+    ${module==='review'&&rev?.next_action?`<p>建议下一步 · ${h(({research:'回查需求',script:'修改脚本',pause:'暂停并补证'})[rev.next_action]||'核对依据')}</p>`:''}
+    ${module==='review'&&rev?`<div class="desk-actions">${button('research','第 2 轮 · 回查需求',w.id)}${button('expand','第 3 轮 · 扩人群',w.id)}${rev.lesson?.text&&r.strategy?.reviewEvidence?.footage?button('lesson','审核候选标准',w.id):''}</div>${rev.lesson?.text?`<p>候选做法 · ${h(rev.lesson.text)}</p>`:''}`:''}
+    ${module==='breakdown'&&Array.isArray(rev?.components)?rev.components.map((x,i)=>`<div class="method-row"><span><strong>${h(kinds[x.kind])} · ${h(x.title)}</strong><br>${h(x.text)}</span>${button('component','收藏',w.id,false,'data-index="'+i+'"')}</div>`).join(''):''}
+    <details><summary>${attached.length?'本轮提供给 AI 的方法':'建议参考'} · ${refs.length} 张</summary>${refs.map(m=>methodCard(m)).join('')}<div class="desk-actions">${button('methods','全部方法')}${button('bank','素材与标准')}</div></details>
+  </section>`;
+}
+export function initDesk(context){
+  ctx=context;
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-desk]'); if(!b)return;
+    const {desk:a,owner:id,index}=b.dataset,w=ctx.getState().works.find(w=>w.id===id);
+    try{
+      if(a==='methods')return methodLibrary();
+      if(a==='bank')return showBank();
+      if(a==='open')return await ctx.openWork(id);
+      if(a==='snapshot')return ctx.snapshot(id);
+      if(a==='collect'||a==='component'||a==='lesson')return collection(w,index,a==='lesson');
+      if(a==='feedback')return feedback(w);
+      if(a==='edit'||a==='hook')return revise(w,a==='hook');
+      if(a==='generate'){
+        b.disabled=true;
+        await ctx.api('/works/'+id+'/advance-and-run','POST',{target_module:'script'});
+        return await ctx.openWork(id);
+      }
+      if(w)direction(w,a==='selected'?'plan':a,a==='selected');
+    }catch(err){b.disabled=false;ctx.toast(err.message);}
+  });
+  document.addEventListener('submit',async e=>{
+    const f=e.target,action=f.dataset.edit;
+    if(!action)return;
+    e.preventDefault();
+    const id=f.dataset.owner,fd=new FormData(f),v=Object.fromEntries([...fd].map(([k,x])=>[k,x.trim()]));
+    const send=data=>ctx.api('/desk','POST',{action,id,...data});
+    const run=e.submitter?.value==='generate';
+    const submitters=[...f.querySelectorAll('button[type=submit]')];
+    submitters.forEach(b=>b.disabled=true);
+    try{
+      let next=id;
+      if(action==='collect')await send(v);
+      if(action==='edit'){
+        const shots=[...f.querySelectorAll('fieldset')].map((_,i)=>Object.fromEntries(['time_range','visual','voiceover','visible_result'].map(k=>[k,v[k+i]])));
+        await send({result_id:v.result_id,seconds:v.seconds,shots});
+      }
+      if(action==='hook')await ctx.api('/works/'+id+'/adopt-hook','POST',{result_id:v.result_id,hook_line:v.hook});
+      if(action==='feedback'){
+        const {footage,channels,costs,feedback,result_id}=v;
+        await send({reviewEvidence:{footage,channels,costs},feedback,result_id});
+        await ctx.api('/works/'+id+'/run','POST',{});
+      }
+      if(action==='plan'||action==='branch'){
+        if(run&&v.decision!=='推进')throw Error('请核实需求与商品事实，选择推进。资料不够时可先保存方向。');
+        const {pain,scene}=f.picked;
+        delete v.materialIds;
+        const result=await send({strategy:{...v,methodIds:fd.getAll('methodIds')},materialIds:fd.getAll('materialIds'),
+          pain:pain?.summary_zh===v.pain?pain:undefined,scene:scene?.scene_name===v.scene?scene:undefined});
+        next=result.id;
+        if(run)await ctx.api('/works/'+next+'/advance-and-run','POST',{target_module:'script'});
+      }
+      document.querySelector('#dialog').close();
+      if(action==='collect'){await ctx.refresh();ctx.toast('已保存到素材与标准');if(!id)showBank();}
+      else await ctx.openWork(next);
+    }catch(err){f.querySelector('[role=alert]').textContent=err.message;}
+    finally{submitters.forEach(b=>b.disabled=false);}
+  });
+}

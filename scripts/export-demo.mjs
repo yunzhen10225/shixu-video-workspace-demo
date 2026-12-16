@@ -163,15 +163,16 @@ for (const a of pickedMap.values()) {
   });
 }
 
-// 5. Enrich snapshots with realistic anonymized TikTok A/B test calibration data if empty
-const demoSnapshots = (raw.snapshots && raw.snapshots.length) ? raw.snapshots : [
+// 5. Only bundled fictional examples belong in the public demo.
+const demoSnapshots = [
   {
     id: 'snap-demo-01',
     video_id: 'TT-US-01-先开扣再调节-HookA',
     published_at: '2026-11-18T14:00:00-05:00',
     captured_at: '2026-11-21T14:00:00-05:00',
     window_hours: 72,
-    source: 'video_export',
+    source: 'demo',
+    demo: true,
     traffic_source: 'TikTok ForYou 自然流',
     views: 14820,
     retention_3s: 41.6,
@@ -182,7 +183,7 @@ const demoSnapshots = (raw.snapshots && raw.snapshots.length) ? raw.snapshots : 
     gmv: 741,
     ad_cost: 0,
     blind_score_v0: 84.5,
-    calibration_note: '前3秒单手开扣近景+痛点对照命中，盲评 HP=5 与 3 秒留存 41.6% 高度一致。'
+    calibration_note: '模拟数据，不用于校准或判胜。'
   },
   {
     id: 'snap-demo-02',
@@ -190,7 +191,8 @@ const demoSnapshots = (raw.snapshots && raw.snapshots.length) ? raw.snapshots : 
     published_at: '2026-11-18T14:05:00-05:00',
     captured_at: '2026-11-21T14:05:00-05:00',
     window_hours: 72,
-    source: 'video_export',
+    source: 'demo',
+    demo: true,
     traffic_source: 'TikTok ForYou 自然流',
     views: 6410,
     retention_3s: 28.4,
@@ -201,7 +203,7 @@ const demoSnapshots = (raw.snapshots && raw.snapshots.length) ? raw.snapshots : 
     gmv: 195,
     ad_cost: 0,
     blind_score_v0: 71.0,
-    calibration_note: '开头信息密度偏高、0-2秒未出现明确动作反差，与盲评 HP=3 吻合。'
+    calibration_note: '模拟数据，不用于校准或判胜。'
   },
   {
     id: 'snap-demo-03',
@@ -209,7 +211,8 @@ const demoSnapshots = (raw.snapshots && raw.snapshots.length) ? raw.snapshots : 
     published_at: '2026-11-19T10:00:00-05:00',
     captured_at: '2026-11-22T10:00:00-05:00',
     window_hours: 72,
-    source: 'video_export',
+    source: 'demo',
+    demo: true,
     traffic_source: 'TikTok ForYou 自然流',
     views: 3190,
     retention_3s: 19.2,
@@ -220,7 +223,7 @@ const demoSnapshots = (raw.snapshots && raw.snapshots.length) ? raw.snapshots : 
     gmv: 39,
     ad_cost: 0,
     blind_score_v0: 76.0,
-    calibration_note: 'Bad Case 校准样本：盲评给分偏高(76)，实际因前2秒无手持实拍证明导致 3 秒流失严重 -> 反哺 v1 提高 AD/HP 权重。'
+    calibration_note: '模拟数据，不用于校准或判胜。'
   },
   {
     id: 'snap-demo-04',
@@ -228,7 +231,8 @@ const demoSnapshots = (raw.snapshots && raw.snapshots.length) ? raw.snapshots : 
     published_at: '2026-11-22T16:00:00-05:00',
     captured_at: '2026-11-25T16:00:00-05:00',
     window_hours: 72,
-    source: 'video_export',
+    source: 'demo',
+    demo: true,
     traffic_source: 'TikTok ForYou 自然流',
     views: 19650,
     retention_3s: 44.2,
@@ -239,7 +243,7 @@ const demoSnapshots = (raw.snapshots && raw.snapshots.length) ? raw.snapshots : 
     gmv: 1092,
     ad_cost: 0,
     blind_score_v0: 88.0,
-    calibration_note: '沿用 HookA 并压缩中段切换节奏至 1.8s/镜，完播率提升 +5.5pp，验证控制变量 A/B 有效。'
+    calibration_note: '模拟数据，不用于校准或判胜。'
   }
 ];
 
