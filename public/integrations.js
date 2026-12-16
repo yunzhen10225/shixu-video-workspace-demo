@@ -8,6 +8,22 @@ function methodCatalogView(state,esc){
 }
 
 export function integrationView(state,esc){
+ if(state.demo_meta){
+  const units=state.method_catalog?.units||[];
+  return `<div class="stack">
+    <section class="surface"><h2>创作与分析</h2>
+     <p>在作品里运行调研、生成脚本、准备分镜和复盘。需要首帧图时，在已有脚本的作品中展开「视频首帧」。</p>
+     <div class="actions"><button class="btn primary" data-route="tasks">查看作品</button><button class="btn" data-home-module="score">脚本盲评</button></div>
+    </section>
+    <section class="surface"><h2>素材与经营数据</h2><p>公开版支持手动保存原始资料和发布数据。不会自动读取店铺、广告后台或本机文件。</p>
+      <div class="actions"><button class="btn" data-action="import">导入素材</button><button class="btn" data-action="snapshot">记录发布数据</button></div>
+    </section>
+    <section class="surface"><h2>飞书审批示例</h2><p>仅在当前浏览器演示确认和退回，不会发送消息或发布视频。</p>
+      <button class="btn" data-ux="example">查看示例</button>
+    </section>
+    <details class="surface"><summary>工作环节 · ${units.length} 项</summary>${units.map(u=>`<article class="topic"><strong>${esc(u.name||u.id)}</strong><small>${esc(u.components?.map(c=>c.name).join(' · '))}</small></article>`).join('')}</details>
+   </div>`;
+ }
  const media=state.media_jobs||[],i=state.integrations||{};
  return methodCatalogView(state,esc)+`<div class="section-heading"><h2>接入操作</h2><button class="btn" data-integrate="check">检查连接</button></div><div class="modules"><section class="panel"><h3>飞书问题卡片</h3><p>官方CLI长连接。只有绑定的接收者在原消息中作答，才会接续原作品。</p><p>${esc(i.feishu?.error||'完成飞书官方应用配置和消息授权后启用。')}</p><button class="btn primary" data-integrate="feishu">${i.feishu?.enabled?'调整或停用':'配置并启用'}</button><button class="btn" data-integrate="feishu-test">发送接续测试卡片</button><p><a href="https://github.com/larksuite/cli" target="_blank" rel="noopener">官方配置说明</a></p></section><section class="panel"><h3>Nano Banana 图片</h3><p>${i.banana?.configured?'已检测到现有密钥配置':'尚未检测到配置'}。先查看实际参考与完整指令，再确认付费提交。状态未知时不会自动重发。</p><button class="btn primary" data-integrate="media">准备一张图片</button> <button class="btn" data-integrate="track">找回已有任务</button></section><section class="panel"><h3>实际视频末帧</h3><p>用本机FFmpeg解码原视频至结束，保存最后一帧并回到素材库，供下一段接续。</p><button class="btn" data-integrate="frame">提取末帧</button></section><section class="panel"><h3>买家证据</h3><p>登记原链接、短引文、时间、身份与美国市场依据；搜索摘要、元数据和评论分开记录。</p><button class="btn" data-integrate="evidence">保存原始证据</button></section><section class="panel"><h3>经营报表</h3><p>读取已入库CSV，保留原件、缺失字段和时间。广告、视频与交易数据按来源区分。</p><button class="btn" data-integrate="csv">解析真实CSV</button></section><section class="panel"><h3>隔离诊断评分</h3><p>新建评分任务，只选一份干净脚本文本。宿主启动新CLI清洁会话；程序核算七维分，缺运行证据则阻断。此运行时适配不称原版cheat-score通过。</p><p>当前沿用带货诊断v0，未校准。不会初始化cheat项目或生成播放/销量预测。</p></section></div><div class="section-heading"><h2>媒体任务</h2></div><div class="panel">${media.length?media.map(j=>`<div class="connection"><div><p>${esc(state.works.find(w=>w.id===j.work_id)?.title||j.id)} · v${j.revision}</p><small>${esc(j.model)} · ${esc(j.state)} · ${esc(j.error||j.quality||'')}</small>${(j.asset_ids||[]).map(id=>`<a href="/api/assets/${id}/file" target="_blank" rel="noopener">查看生成结果</a>`).join(' ')}</div>${j.state==='prepared'?`<button class="btn" data-media-review="${j.id}">复核并提交</button>`:j.provider_id?`<button class="btn" data-media-poll="${j.id}">查询并入库</button>`:''}</div>`).join(''):'还没有媒体任务。'}</div><div class="note">生成图片与诊断评分均不代表产品效果或市场验证。视频生成与剪辑服务尚未接通，制作模块只运行文字准备。TikTok登录态评论采集及广告/店铺后台账号尚未接通；当前对话中的插件登录不自动成为本地服务的API凭证。</div>`;
 }

@@ -12,13 +12,8 @@ const DEMO_ASSETS_DIR = join(PUBLIC_DIR, 'demo-assets');
 mkdirSync(PUBLIC_DIR, { recursive: true });
 mkdirSync(DEMO_ASSETS_DIR, { recursive: true });
 
-// 1. Copy frontend static files cleanly
-for (const file of ['app.js', 'creative-workflow.js', 'integrations.js', 'product-workflow.js', 'supervision.js', 'style.css']) {
-  const src = join(SOURCE_ROOT, 'public', file);
-  if (existsSync(src)) copyFileSync(src, join(PUBLIC_DIR, file));
-}
-
-// 2. Read live state safely: prefer running 127.0.0.1:8765/api/state, otherwise read a temporary copy of studio.sqlite
+// Export data only. The public workspace owns its UI and browser storage adapter.
+// Prefer the running service, otherwise read a temporary copy of studio.sqlite.
 async function loadRawState() {
   try {
     const res = await fetch('http://127.0.0.1:8765/api/state', { signal: AbortSignal.timeout(2500) });

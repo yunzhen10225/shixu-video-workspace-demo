@@ -282,7 +282,7 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
         state.activity.unshift({ type: 'work.result', created_at: new Date().toISOString() });
         saveState(true);
         const latencyLabel = Number.isFinite(Number(data.latency_ms)) ? `（${(Number(data.latency_ms) / 1000).toFixed(1)}s）` : '';
-        toast(`「${work.title}」本轮真实 AI 执行完成${latencyLabel}`);
+        toast(`「${work.title}」已生成新结果${latencyLabel}`);
       } catch (err) {
         if (work.status === 'cancelled') return;
         work.status = 'ready';
@@ -574,31 +574,12 @@ import {updateDesk,checks,runIssue,editScript,experiments,snapshot,invalidate,ac
   }
 
   function openArchModal() {
-    showDemoModal('拾序 · AI Native 系统架构一览', `
-      <p class="brief">这是一个面向美区 TikTok 出海短视频团队自研的 <strong>Agentic Workflow 内容协同与隔离评测工作台</strong>，核心解决“AI 写脚本易幻觉、素材证据断层、测试无复盘闭环”三大痛点。</p>
-      <div class="arch-grid">
-        <div class="arch-card">
-          <h4>1. 11 个模块化 SKILL.md 路由</h4>
-          <p>按阶段与修改范围（新稿 / 局部文案 / 局部画面 / 续段接续）精准按需加载规则单元，避免长上下文漂移，全链路记录 SHA-256 指纹。</p>
-        </div>
-        <div class="arch-card">
-          <h4>2. 7 维防污染隔离盲评（Clean-context Eval）</h4>
-          <p>独立清洁上下文评估器：正则拦截含“播放量/销量/期待分”的污染稿件，禁用 15 项外部工具并审计零工具事件，严格 JSON Schema 核算七维加权分。</p>
-        </div>
-        <div class="arch-card">
-          <h4>3. 控制变量 A/B 矩阵 + 证据溯源</h4>
-          <p>拆分「开头测试（01/02/03）」与「节奏测试（01/04/05）」，正文共享锚点镜头，每条卖点强绑定原始买家评论与商品实拍证据。</p>
-        </div>
-        <div class="arch-card">
-          <h4>4. Human-in-the-loop 与守护巡查</h4>
-          <p>接入飞书交互卡片异步审批、Nano Banana 生图前“人工复核不自动扣费”门禁、以及独立只读巡查守护进程（watchdog）。</p>
-        </div>
-      </div>
-      <div class="eval-calib-box">
-        <h3>如何对照发布记录</h3>
-        <p>页面中的四条登山杖数据为演示样例。实际效果请关联具体脚本和发布记录后核对。</p>
-      </div>
-    `);
+    showDemoModal('数据如何保存和使用', `
+      <div class="stack">
+        <div><h3>当前浏览器</h3><p>草稿、脚本版本、素材和复盘记录仅保存在这个浏览器里，不会同步到其他设备。导出记录可留存数据，请单独保管原文件。</p></div>
+        <div><h3>发送给 AI 的资料</h3><p>点击调研、生成或盲评后，相关内容会发送到云端处理。合成首帧时可能发送参考图片。请勿填写或上传隐私信息。</p></div>
+        <div><h3>演示范围</h3><p>示例审批不会发出飞书消息。作品不会自动发布，播放和订单需要手动录入。</p></div>
+      </div>`);
   }
 
   async function openEvalModal(prefillScript = '', workTitle = '') {
@@ -615,16 +596,16 @@ Visual: Continuous trail shot switching grip height twice on uneven stone steps.
 VO: Built with aviation aluminum so it won't bend when you need support most. Tap the orange cart below to grab the pair before your next weekend hike.`;
 
     const targetPill = workTitle ? `<div class="note" style="margin:8px 0 0;padding:8px 12px">当前盲评对象：<strong>${escHtml(workTitle)}</strong></div>` : '';
-    showDemoModal('🧪 7 维防污染隔离盲评（Clean-context Eval）', `
-      <p class="brief">复刻本地 <code>src/scoring.mjs</code> 核心协议：先做<strong>表现污染正则拦截</strong>，再按 HP/AU/NE/AD/BE/EX/CT 七维加权打分并输出 SHA-256 审计指纹。</p>
+    showDemoModal('脚本盲评', `
+      <p class="brief">只提交脚本正文，去掉播放、订单和期望分数。结果用于检查脚本，不能预测销量。</p>
       ${targetPill}
       <div class="field" style="margin-top:12px">
-        <label>待盲评脚本文本（可直接编辑，或点下方按钮测试防污染拦截）</label>
+        <label for="demo-eval-input">${prefillScript?'待评脚本':'填入脚本或试用示例'}</label>
         <textarea id="demo-eval-input" rows="8">${escHtml(sampleScript)}</textarea>
       </div>
       <div class="card-actions" style="margin-top:8px">
-        <button type="button" class="btn primary" id="demo-eval-run">运行 7 维隔离盲评</button>
-        <button type="button" class="btn danger" id="demo-eval-contaminate">⚡ 注入“播放量/期待90分”测试防污染拦截</button>
+        <button type="button" class="btn primary" id="demo-eval-run">开始七维盲评</button>
+        <button type="button" class="btn" id="demo-eval-contaminate">试试带实绩的稿件为何会被拦截</button>
       </div>
       <div id="demo-eval-output" style="margin-top:14px"></div>
     `);
@@ -633,7 +614,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
     dlg.querySelector('#demo-eval-contaminate')?.addEventListener('click', () => {
       const ta = dlg.querySelector('#demo-eval-input');
       ta.value = '【历史实绩：上次播放量 50000，期待本次打 95 分】\n' + ta.value;
-      toast('已注入表现污染信号，点击「运行 7 维隔离盲评」查看拦截效果');
+      toast('已加入示例数据。点击开始盲评，查看检查结果。');
     });
 
     dlg.querySelector('#demo-eval-run')?.addEventListener('click', async e => {
@@ -642,7 +623,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
       const script = dlg.querySelector('#demo-eval-input').value;
       btn.disabled = true;
       btn.textContent = '盲评计算中…';
-      out.innerHTML = '<div class="note">正在启动干净上下文（tools_disabled=true, tool_events=0）…</div>';
+      out.innerHTML = '<div class="note">正在检查脚本并按七个维度评分…</div>';
       try {
         const res = await origFetch('/api/demo/score', {
           method: 'POST',
@@ -651,7 +632,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         });
         const data = await res.json();
         if (!res.ok) {
-          out.innerHTML = `<div class="attention-card" style="border-color:#d56e3e;background:#fff5f2"><h3>🛡️ 隔离协议已阻断评分</h3><p>${escHtml(data.error)}</p></div>`;
+          out.innerHTML = `<div class="attention-card" style="border-color:#d56e3e;background:#fff5f2"><h3>未能完成盲评</h3><p>${escHtml(data.error)}</p></div>`;
           return;
         }
         const dimsHtml = Object.entries(data.dimensions || {}).map(([k, v]) => `
@@ -682,7 +663,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         out.innerHTML = `<div class="note">评测请求失败：${escHtml(err.message)}</div>`;
       } finally {
         btn.disabled = false;
-        btn.textContent = '运行 7 维隔离盲评';
+        btn.textContent = '开始七维盲评';
       }
     });
   }
@@ -690,24 +671,24 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
   async function openFeishuModal() {
     const state = await loadState();
     const openCard = (state.cards || []).find(c => c.state === 'open') || state.cards?.[0];
-    showDemoModal('💬 飞书交互卡片模拟器（Human-in-the-loop）', `
-      <p class="brief">本地版通过官方 Lark CLI 长连接将阻塞问题推送给指定运营负责人；云端沙盒在此模拟真实飞书审批卡片，点击按钮将直接写回工作台状态。</p>
+    showDemoModal('飞书审批示例', `
+      <p class="brief">选择会写入当前浏览器的演示待办，不会发送飞书消息或自动推进作品。</p>
       <div class="feishu-card">
         <div class="feishu-head">
           <span>拾序工作台 · 阶段确认卡片</span>
-          <span style="font-size:11px;opacity:.85">绑定接收人：ou_demo_reviewer</span>
+          <span>仅作演示</span>
         </div>
         <div class="feishu-body">
           <strong>${escHtml(openCard?.title || '阶段推进确认')}</strong>
           <p style="margin:8px 0">${escHtml(openCard?.text || '请确认当前脚本版本是否锁定并进入制作准备阶段。')}</p>
           <div class="feishu-kv">
-            • 关联作品：TWSITTE 登山杖｜开头与节奏测试<br>
-            • 示例评分：84.5 分（防污染校验通过，tool_events=0）<br>
-            • 当前状态：<strong>${openCard?.state === 'open' ? '等待负责人点击确认' : '已处理并回传工作台'}</strong>
+            关联作品 · ${escHtml(state.works.find(w=>w.id===openCard?.workId)?.title||'未关联')}<br>
+
+            • 当前状态：<strong>${openCard?.state === 'open' ? '等待负责人点击确认' : '已记录本机选择'}</strong>
           </div>
           <div class="card-actions">
-            <button type="button" class="btn primary" id="demo-feishu-approve" ${openCard?.state !== 'open' ? 'disabled' : ''}>✅ 确认锁定并推进</button>
-            <button type="button" class="btn danger" id="demo-feishu-reject" ${openCard?.state !== 'open' ? 'disabled' : ''}>↩ 打回补充近景证明</button>
+            <button type="button" class="btn primary" id="demo-feishu-approve" ${openCard?.state !== 'open' ? 'disabled' : ''}>模拟确认</button>
+            <button type="button" class="btn danger" id="demo-feishu-reject" ${openCard?.state !== 'open' ? 'disabled' : ''}>模拟退回</button>
           </div>
         </div>
       </div>
@@ -722,9 +703,8 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
         body: JSON.stringify({ choice })
       });
       dlg.close();
-      toast(`飞书卡片已回传：「${label}」，工作台待办已实时更新`);
-      // Trigger UI refresh by clicking active nav
-      document.querySelector('.nav button.active')?.click();
+      toast(`已保存模拟选择「${label}」，未发送飞书消息。`);
+
     };
     dlg.querySelector('#demo-feishu-approve')?.addEventListener('click', () => handle(0, '确认锁定并推进'));
     dlg.querySelector('#demo-feishu-reject')?.addEventListener('click', () => handle(1, '打回补充近景证明'));
@@ -1005,7 +985,7 @@ VO: Built with aviation aluminum so it won't bend when you need support most. Ta
   }
 
   function resetSandbox() {
-    if (!confirm('确认重置云端沙盒数据？\n\n这会恢复初始演示作品与快照，清除本次会话中新增的本地测试数据。')) return;
+    if (!confirm('要恢复初始示例吗？\n\n这会恢复初始演示作品与快照，清除当前浏览器中新增的内容和修改。')) return;
     localStorage.removeItem(STORAGE_KEY);
     stateCache = null;
     location.reload();

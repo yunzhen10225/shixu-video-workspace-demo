@@ -5,7 +5,7 @@ const h=x=>ctx.esc(String(x??''));
 const button=(action,label,id='',primary=false,data='')=>`<button type="button" class="btn small ${primary?'primary':''}" data-desk="${action}" data-owner="${h(id)}" ${data}>${h(label)}</button>`;
 const field=(key,title,value='',placeholder='',required=false,area=false)=>`<label class="field"><span>${h(title)}</span>${area?`<textarea rows="2" name="${key}" placeholder="${h(placeholder)}" ${required?'required':''}>${h(value)}</textarea>`:`<input name="${key}" value="${h(value)}" placeholder="${h(placeholder)}" ${required?'required':''}>`}</label>`;
 const select=(key,title,items,val)=>`<label class="field"><span>${title}</span><select name="${key}">${Object.entries(items).map(([id,name])=>`<option value="${h(id)}" ${id===val?'selected':''}>${h(name)}</option>`).join('')}</select></label>`;
-const form=(action,id,content,label,extra='')=>`<form class="desk" data-edit="${action}" data-owner="${h(id)}">${content}<div class="form-foot"><button class="btn" type="button" data-close>取消</button>${extra}<button type="submit" class="btn primary">${label}</button></div><p class="desk-error" role="alert"></p></form>`;
+const form=(action,id,content,label,extra='')=>`<form class="desk" data-edit="${action}" data-owner="${h(id)}">${content}<div class="form-foot"><div class="desk-error" role="alert"></div><button class="btn" type="button" data-close>取消</button>${extra}<button type="submit" class="btn primary">${label}</button></div></form>`;
 const methodCard=(m,selected)=>`<label class="method-row">${selected?`<input type="checkbox" name="methodIds" value="${m.id}" ${selected.includes(m.id)?'checked':''}>`:''}<span><strong>${h(m.title)}</strong> <small>${h(m.id)}</small><br>${h(m.rule)}<small>${h(m.when)} · ${h(m.boundary)}</small></span></label>`;
 const listItems=ls=>`<ul>${ls.map(x=>`<li>${h(x)}</li>`).join('')}</ul>`;
 function methodLibrary(){
@@ -66,14 +66,16 @@ function direction(w,action,fromSelection){
     <input type="hidden" name="round" value="${round}">
     ${round!=='1'?field('feedback','上轮实际观察和这次要验证的问题',s.feedback,'如点击多却没人下单，回查用户对收纳袋尺寸的顾虑',true,true):''}
     ${round==='3'?field('stableOrders','稳定出单的依据',branch?'':s.stableOrders,'时间、渠道、连续订单与异常情况',true):''}
+    <h3>购买方向</h3>
     <div class="desk-grid">${select('tier','卖给谁',tiers,s.tier||'high_intent')}${field('scene','在什么情境使用',s.scene,'如雨后收营，站在后备箱旁')}</div>
     ${field('pain','为什么现在买 · 只写一个动机',s.pain,'如撤营时总塞不回收纳袋',true)}
     ${field('priority','先讲什么，再讲什么',s.priority,'如先拍收拢入袋，再拍提走')}
+    <h3>判断依据</h3>
     ${field('sources','需求原话与出处',s.sources||(useSelection&&!branch&&pain?.source_url&&!pain.source_is_search&&pain.quote_original?pain.quote_original+' '+pain.source_url:''),'一行一条，保留原文和直达链接。推测不能当买家原话',false,true)}
     ${field('proof','这款商品已核实的事实与证据',s.proof,'写明能拍到的动作、实测条件或规格出处。图片不能证明承重',false,true)}
     ${field('marketSignal','竞品阶段与渠道机会',s.marketSignal,'可观察的竞争、流量、成本和反例',false,true)}
     <div class="desk-grid">${field('metric','主要观察指标',s.metric,'如同渠道 72 小时商品点击率')}${select('decision','是否继续',{'待补证':'待补证','推进':'已核实，推进','暂缓/排除':'暂缓或排除'},s.decision||'待补证')}</div>
-    <details><summary>方法卡 · 系统推荐，可指定最多 5 张</summary>
+    <details><summary>选用方法卡（最多 5 张）</summary>
       <input type="search" placeholder="搜索方法或编号" data-filter-method aria-label="搜索方法">
       <div class="method-pick">${ordered.map(m=>methodCard(m,s.methodIds||[])).join('')}</div></details>
     ${bank.length?`<details><summary>复用其他作品的素材与标准</summary>${bank.map(m=>`<label class="method-row"><input type="checkbox" name="materialIds" value="${h(m.id)}" ${selected.includes(m.id)?'checked':''}><span>${h(kinds[m.kind]||'标准')} · ${h(m.title)}<small>${h(m.text)} · ${h(m.when)} ${h(m.exception)}</small></span></label>`).join('')}</details>`:''}
@@ -124,14 +126,16 @@ export function renderDesk(state,w,module,r){
   const controls=!['queued','running'].includes(w.status);
   const focus=['needs','script','production','review'].includes(module);
   return `<section class="panel desk overview">
-    ${focus?`<div class="desk-line"><strong>${s.pain?h(s.pain):'选一个购买动机'}</strong><small>第 ${h(s.round||1)} 轮 · ${h(s.decision||'待确认')}</small></div>
+    ${focus?`<div class="desk-line"><strong>${s.pain?h(s.pain):module==='needs'?'购买方向':'尚未设定购买方向'}</strong><small>第 ${h(s.round||1)} 轮 · ${h(s.decision||'待确认')}</small></div>
      ${s.pain?`<p>${h([tiers[s.tier],s.scene,s.priority].filter(Boolean).join(' · '))}</p>`:''}
      ${siblings.length?`<div class="desk-actions">${siblings.map(x=>button('open',x.strategy?.pain||x.title,x.id)).join('')}</div>`:''}
-     ${controls?`<div class="desk-actions">${button('plan',s.pain?'查看与修改方向':'确认购买方向',w.id,!s.pain)}
-       ${w.research_approved&&w.module==='needs'&&checks(state,w,'needs').can_advance?button('generate','按此方向写脚本',w.id,true):''}
-       ${s.pain?button('branch','另开购买动机',w.id):''}
-       ${structured?button('edit','修改分镜',w.id)+button('hook','只换首句',w.id):''}
-       ${script?button('snapshot','绑定发布数据',script.id)+button('feedback','按版本复盘',w.id):''}
+     ${controls?`<div class="desk-actions">
+       ${module==='needs'||!s.pain?button('plan',s.pain?'修改方向':'手动填写方向',w.id):''}
+       ${module==='needs'&&w.research_approved&&w.module==='needs'&&checks(state,w,'needs').can_advance?button('generate','按此方向写脚本',w.id,true):''}
+       ${s.pain&&module!=='needs'?`<details class="direction-actions"><summary>调整方向</summary><div>${button('plan','修改方向',w.id)}${button('branch','另开购买动机',w.id)}</div></details>`:s.pain?button('branch','另开购买动机',w.id):''}
+       ${structured&&module==='script'?button('edit','修改分镜',w.id,!checks(state,w,'script').can_advance)+button('hook','只换首句',w.id):''}
+       ${script&&module==='review'?button('snapshot','记录发布数据',script.id,!r&&!matched(state,w,script).length)+button('feedback','按版本复盘',w.id,!r&&!!matched(state,w,script).length):''}
+       ${script&&module==='production'?button('snapshot','记录发布数据',script.id):''}
      </div>`:''}`:''}
     ${r?.inherited_from?'<p class="hint">沿用了同一商品的调研资料。当前方向与证据单独确认。</p>':''}
     ${r?.grounding_warning?`<p class="desk-error">${h(r.grounding_warning)}</p>`:''}

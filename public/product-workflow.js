@@ -136,9 +136,9 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
     const materials = getState().assets.filter(asset => ['product', 'evidence', 'media'].includes(asset.category) &&
       !['rejected', 'superseded', 'disabled'].includes(asset.use_status));
     modal('新建产品', `<form id="product-flow-form" data-flow-kind="create">
-      <div class="field"><label for="flow-title">产品名称</label><input id="flow-title" name="title" maxlength="120" required placeholder="例如：MagSafe 强磁车载支架 / 折叠露营灯"></div>
-      <div class="form-grid">
-        <div class="field"><label for="flow-market">目标出海国家 / 市场</label>
+      <div class="field"><label for="flow-title">产品名称 *</label><input id="flow-title" name="title" maxlength="120" required placeholder="例如折叠露营椅" autofocus></div>
+      <div class="form-grid three">
+        <div class="field"><label for="flow-market">目标市场</label>
           <select id="flow-market" name="market">
             <option value="美国 (US)" selected>美国 (US)</option>
             <option value="英国 (UK)">英国 (UK)</option>
@@ -150,7 +150,7 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
             <option value="中国大陆 (CN)">中国大陆 (CN)</option>
           </select>
         </div>
-        <div class="field"><label for="flow-platform">目标发布平台</label>
+        <div class="field"><label for="flow-platform">发布平台</label>
           <select id="flow-platform" name="platform">
             <option value="TikTok" selected>TikTok</option>
             <option value="Instagram Reels">Instagram Reels</option>
@@ -160,24 +160,23 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
             <option value="小红书">小红书</option>
           </select>
         </div>
+      <div class="field"><label for="flow-duration">时长上限（秒）</label>
+        <input id="flow-duration" type="number" name="duration" min="4" max="60" value="15" required></div>
       </div>
-      <div class="field">
-        <label for="flow-product-images">📷 上传产品图 / 参考图（选填 · 推荐）</label>
+      <div class="field"><label for="flow-brief">产品特点与背景（选填）</label>
+        <textarea rows="2" id="flow-brief" name="brief" maxlength="4000" placeholder="如单手收拢，面向周末露营的人群"></textarea>
+      </div>
+      <div class="field"><label for="flow-product-images">产品图或参考图（选填）</label>
         <label class="sx-upload-drop" for="flow-product-images">
-          <strong>点击选择产品图（支持多张 PNG / JPG / WebP）</strong>
-          <small>只有产品图也没关系：上传后会自动入库并显示在右侧「后续做视频区」，直接作为图生视频的产品参考图</small>
-          <input id="flow-product-images" type="file" accept="image/*" multiple hidden>
+          <strong>选择图片</strong><small>可多选，图片会保存到素材库</small>
+          <input id="flow-product-images" type="file" accept="image/*" multiple>
         </label>
         <div id="flow-image-previews" class="sx-upload-grid" hidden></div>
       </div>
-      <div class="field"><label for="flow-brief">补充背景、卖点或已知情况（选填）</label>
-        <textarea rows="2" id="flow-brief" name="brief" maxlength="4000" placeholder="例如：主打单手快拆 / 价格 $29.9 / 目标人群怕松动掉落。如果只有产品图，这里留空也可以，系统会尝试检索，未核实的信息将保留为假设。"></textarea>
-      </div>
-      <div class="field"><label for="flow-duration">成片时长上限（秒）</label>
-        <input id="flow-duration" type="number" name="duration" min="4" max="60" value="15" required></div>
-      ${materials.length ? `<details class="sx-fold" style="margin-bottom:14px"><summary><span>📁 从素材库复用已有资料（选填 · 首次新建可跳过）</span><small>共 ${materials.length} 份已入库</small></summary>
+
+      ${materials.length ? `<details class="sx-fold" style="margin-bottom:14px"><summary><span>从素材库选择</span><small>共 ${materials.length} 份已入库</small></summary>
         <div class="sx-fold-body">
-          <p class="hint" style="margin:0 0 10px">💡 这里的资料来自左侧「素材库」。如果你之前已导入过该商品的实拍图、竞品链接或买家评论截图，可勾选直接关联；<strong>第一次新建产品只需上传上面的产品图即可，不用管这里。</strong></p>
+
           <div class="asset-picker">${materials.map(asset =>
             `<label><input type="checkbox" name="asset_ids" value="${esc(asset.id)}">${esc(asset.title)}</label>`).join('')}</div>
         </div></details>` : ''}
@@ -186,7 +185,7 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
         <label class="field">已核实的商品事实<textarea name="proof" placeholder="只填同款规格和实测结果"></textarea></label>
         <label class="field">竞品阶段与渠道机会<textarea name="marketSignal" placeholder="时间、变化、出处与反例"></textarea></label>
       </div></details>
-      <p class="hint">运行会将填写的内容和所选资料的文字说明交给 AI。请勿填写隐私信息。</p>
+      <p class="hint">开始调研后会把填写的内容和选中资料的文字说明发送给 AI。</p>
       <div class="form-foot"><button type="submit" class="btn" value="draft">先存草稿</button><button type="submit" class="btn primary" value="run">创建并调研</button></div></form>`);
   }
 
@@ -311,4 +310,3 @@ export function initProductFlow({ api, esc, modal, refresh, openWork, getState, 
   });
   return load;
 }
-
