@@ -93,16 +93,3 @@ test('仅授权的工作台可读取新品，写入需要明确确认，其他�
  assert.equal(await visit(origin,'POST',header,{...request,confirmed:true}),202);
  assert.equal(flow.list()[0].via,'workbench');
 });
-
-test('公开版通过本机确认页交接，正文不放进查询参数',async()=>{
- const previous=globalThis.location;
- try{
-   globalThis.location=new URL('https://shixu-demo-live.vercel.app/?view=assistant');
-   const {personalPlan}=await import('../public/product-agent.js');
-   const text=request.text+'\nhttps://example.com/?ref=a&x=2';
-   const url=new URL(personalPlan(text));
-   assert.equal(url.origin,'http://127.0.0.1:8765');
-   assert.equal(url.search,'?view=assistant');
-   assert.equal(new URLSearchParams(url.hash.slice(1)).get('brief'),text);
- }finally{if(previous===undefined)delete globalThis.location;else globalThis.location=previous}
-});

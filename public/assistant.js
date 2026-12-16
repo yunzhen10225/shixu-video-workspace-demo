@@ -1,5 +1,5 @@
 import {parseProductRequest} from './product-brief.js';
-import {queueHtml,personalPlan,mountProducts} from './product-agent.js';
+import {queueHtml,cloudRequest,projectUrl,signIn,mountProducts} from './product-agent.js';
 import {parseBrief,tasks,excerpt,intent} from './brief.js';
 import {account,currentMonth} from './model-access.js';
 
@@ -49,7 +49,7 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
     draft?
     `<section class="fa-card"><div class="between"><h3>${esc(tasks[draft.module]||'新品调研与脚本')} · 待确认</h3><button class="small-link" id="fa-edit">修改要求</button></div>
       <p>${esc(draft.brief)}</p><small>${esc(draft.market)} · ${esc(draft.platform)} ${['product','script'].includes(draft.module)?' · '+draft.creative_requirements.max_duration_seconds+' 秒':''}</small>
-      <div class="between"><small>${draft.module==='product'?'打开个人工作台核对 · 确认后开始调研':price==null?'确认后调用一次文字模型。':'本次占用 '+price+' 点'}</small>${draft.module==='product'?`<a class="btn primary" href="${esc(personalPlan(draft.brief))}" target="_blank" rel="noopener noreferrer" data-pf-plan>在本机确认 ↗</a>`:`<button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button>`}</div></section>`:
+      <div class="between"><small>${draft.module==='product'?'保存到云端作品 · 最多两次文字调用':price==null?'确认后调用一次文字模型。':'本次占用 '+price+' 点'}</small><button type="button" class="btn primary" id="fa-submit" ${running?'disabled':''}>确认并运行</button></div></section>`:
     w?`<div class="fa-ask">${esc(w.brief)}</div>
       <section class="fa-card"><div class="between"><h3>${esc(tasks[w.module]||'作品')} · ${w.status==='running'?'正在生成':r?.failed?'未完成':r?'已返回':'已保存'}</h3>
       <div class="actions"><button type="button" class="small-link" data-desk="trace" data-owner="${esc(w.id)}">过程与归因</button><button class="small-link" data-work="${esc(w.id)}">打开作品 ${icon('right')}</button></div></div>
@@ -64,11 +64,24 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
     if(running||agent.busy())return;
     running=true;$('submit').disabled=true;
     try{
+      if(draft.module==='product'){
+        const item=await cloudRequest('products','',{requestId:draft.requestId,confirmed:true,text:draft.brief});
+        location.assign(projectUrl(item.id));return;
+      }
       const work=await api('/works','POST',{...draft,follow_up:followUp&&w?.module===draft.module?followUp:undefined,assistant:true,run:true});
       agent.reset();activeId=work.id;followUp='';input.value='';draft=null;
       await refresh();
-    }catch(e){toast(e.message)}
-    finally{running=false;draw()}
+    }catch(e){
+      if(e.status===401&&draft?.module==='product'){
+        const box=document.createElement('div');
+        box.className='pf fa-card';
+        $('conversation').replaceChildren(box);
+        signIn(box,()=>{running=false;draw();void mountProducts(root.querySelector('.stack [data-product-queue]'))});
+        running=false;return;
+      }
+      toast(e.message);
+    }
+    running=false;draw()
    };
  };
  $('form').onsubmit=e=>{
@@ -81,7 +94,7 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
      const product=kind==='lookup'&&parseProductRequest(input.value);
      if(product){
        command=null;
-       draft={...product,module:'product'};
+       draft={...product,module:'product',requestId:crypto.randomUUID()};
        draw();return;
      }
      const key=kind==='lookup'&&workspaceAction(input.value);
@@ -136,7 +149,7 @@ export function createAssistant({esc,icon,api,refresh,getState,toast,snapshotFor
      if(entry.workId){scope=entry.workId;agent.showWork(entry.workId);}else scope='';
    }
    node.append(root);draw();
-   if(node.id==='assistant-mount')void mountProducts(root.querySelector('[data-product-queue]'));
+   if(node.id==='assistant-mount')void mountProducts(root.querySelector('.stack [data-product-queue]'));
    account(currentMonth()).then(data=>{
      if(!node.isConnected)return;
      price=data.role==='member'?data.rules.stage.points:null;

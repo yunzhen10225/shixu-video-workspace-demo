@@ -1,4 +1,4 @@
-import {mountProducts,queueHtml} from './product-agent.js';
+import {mountProducts,queueHtml,workHtml,mountProduct} from './product-agent.js';
 import './demo-adapter.js';
 import {createCenter} from './model-center.js';
 import {observation} from './attribution.js';
@@ -354,7 +354,7 @@ function home(){
  <section class="surface pending-list"><div class="section-top"><h2>待处理 <span class="counter">${open.length}</span></h2>${open.length?`<button class="small-link" data-ux="queue">全部${icon('right')}</button>`:''}</div>
  ${priorities.length?`<div class="priorities">${priorities.map(item=>`<button ${item.card?'data-ux="queue"':'data-work="'+esc(item.work.id)+'"'}><span class="token amber">${esc(item.card?(/示例/.test(item.title)?'示例待办':'待确认'):item.title)}</span><span>${esc(item.work?.title||item.card?.text)}</span>${icon('right')}</button>`).join('')}</div>`:`<div class="done-line">${icon('check')}没有待确认的事项</div>`}</section>
  <section class="surface recent-list"><div class="section-top"><h2>最近作品</h2><button class="small-link" data-route="tasks">全部作品 ${icon('right')}</button></div>${workList(works.slice(0,5))}</section>
- <div class="resources"><section class="surface"><div class="section-top"><h2>常用工具</h2></div>${shortcuts.map(([ic,t,sub,attrs])=>`<button class="shortcut" ${attrs}><span class="mini-art ${ic}">${icon(ic)}</span><span><strong>${t}</strong><small>${sub}</small></span>${icon('right')}</button>`).join('')}</section>
+ <div class="resources"><section class="surface">${queueHtml()}</section><section class="surface"><div class="section-top"><h2>常用工具</h2></div>${shortcuts.map(([ic,t,sub,attrs])=>`<button class="shortcut" ${attrs}><span class="mini-art ${ic}">${icon(ic)}</span><span><strong>${t}</strong><small>${sub}</small></span>${icon('right')}</button>`).join('')}</section>
  <section class="surface"><div class="section-top"><h2>最近素材</h2><button class="small-link" data-route="library">素材库 ${icon('right')}</button></div><div class="photo-strip">${photos.map(a=>`<button data-asset="${esc(a.id)}" title="${esc(a.title)}"><img alt="${esc(a.title)}" src="${esc(assetFileUrl(a))}"></button>`).join('')||'暂无图片'}</div></section></div>
  </div>`;
 }
@@ -547,7 +547,8 @@ function settings(){
  <div class="actions"><button class="btn primary" data-export-workspace>导出工作台记录</button><button class="btn" data-ux="arch">查看数据使用说明</button></div></section>
  <section class="surface"><h2>恢复初始示例</h2><p>当前浏览器中新建的内容和修改会被清除。</p><button class="btn danger" data-ux="reset">重置演示数据</button></section></div>`);
 }
-const pageViews={models:()=>'<div id="models-mount"></div>',assistant:()=>'<div id="assistant-mount"></div>',studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};
+let productId='';
+const pageViews={models:()=>'<div id="models-mount"></div>',assistant:()=>productId?workHtml(productId):'<div id="assistant-mount"></div>',studio:()=>'<div id="studio-mount"></div>',home,tasks,diagnosis,library,methods:methodsView,settings};
 let remake,remakeEntry;
 let mountCenter,mountAssistant,agentEntry=new URL(location.href).searchParams.get('try')==='review'?'example':null;
 const agentPanel=document.createElement('dialog');
@@ -601,6 +602,7 @@ document.addEventListener('click',e=>{
 });
 function readLocation(){
  const params=new URL(location.href).searchParams, key=params.get('work'), view=params.get('view');
+ productId=view==='assistant'&&/^work-[\w-]+$/.test(params.get('product'))?params.get('product'):'';
  selected=state.works.some(w=>w.id===key)?key:null;
  route=selected?'tasks':params.get('methods')==='knowledge'?'methods':Object.hasOwn(pageViews,view)?view:'home';
  if(route==='settings')settingsTab=['integration','feishu','supervision'].includes(params.get('section'))?params.get('section'):'local';
@@ -621,6 +623,7 @@ function render(){
   const last=sessionRead('recent'),stage=sessionRead('stage');
   if(last&&Object.hasOwn(stageNames,stage))viewingStageByWork[last]=stage;
  }
+ if(route!=='assistant')productId='';
  const dest=new URL(location.href);
  for(const k of ['product','work','stage','reference','methods','tests','view','section','try'])dest.searchParams.delete(k);
  dest.hash='';
@@ -629,6 +632,7 @@ function render(){
   if(viewingStageByWork[selected])dest.searchParams.set('stage',viewingStageByWork[selected]);
  }else if(route==='methods')dest.searchParams.set('methods','knowledge');
  else if(route!=='home')dest.searchParams.set('view',route);
+ if(productId)dest.searchParams.set('product',productId);
  if(route==='settings'&&settingsTab!=='local')dest.searchParams.set('section',settingsTab);
  if(dest.href!==location.href){
   if(!lastPage)history.replaceState(null,'',dest.href);
@@ -644,7 +648,8 @@ function render(){
  remake?.mount($('#studio-mount'),remakeEntry);
  remakeEntry=null;
  if(route==='models')mountCenter??=createCenter({esc,icon,modal,toast,getState:()=>state});
- if(route==='assistant'){agentPanel.close();assistant()}
+ if(route==='assistant'){agentPanel.close();if(productId)mountProduct($('[data-product-view]'));else assistant()}
+ if(route==='home')void mountProducts($('[data-product-queue="compact"]'));
  if(route==='tasks'&&!selected)void mountProducts($('[data-product-queue="wide"]'));
  if($('#feishu-mount'))void mountFeishu($('#feishu-mount'),esc,toast);
  mountCenter?.($('#models-mount'));
@@ -743,7 +748,7 @@ function metricError(f,err){
 }
 function rejectAssetForm(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(!usableAsset(a))return preview(key);modal('停用素材',`<form id="asset-reject-form" data-id="${esc(a.id)}"><p>${esc(a.title)}</p><div class="field"><label for="rejection-note">具体停用原因</label><textarea id="rejection-note" name="note" required minlength="8" autofocus placeholder="至少8字，说明错误、过期或不再适用的具体原因。"></textarea></div><p class="hint">原文件和历史记录保留，后续任务与制作不再使用这份素材。</p><div class="form-foot"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn danger">保存原因并停用</button></div></form>`);}
 async function preview(key){const a=state.assets.find(a=>a.id===key);if(!a)return;if(a.creative_reference)return creativeReferencePreview(a);let media='';const directUrl=assetFileUrl(a);const fetchSrc=directUrl||`/api/assets/${encodeURIComponent(a.id)}/file`;if(['.webp','.png','.jpg','.jpeg','.gif'].includes(a.extension))media=directUrl?`<img class="preview-large" src="${esc(directUrl)}" alt="${esc(a.title)}">`:`<div class="note">云端演示沙盒未打包该历史图片原件，保留元数据与指纹供查阅。</div>`;else if(videoAssets().includes(a)||a.extension==='.mp4')media=directUrl?`<video class="preview-large" controls src="${esc(directUrl)}"></video>`:`<div class="note">云端演示沙盒未打包该视频原件，保留元数据与指纹供查阅。</div>`;else if(['.mp3','.wav'].includes(a.extension))media=directUrl?`<audio controls src="${esc(directUrl)}"></audio>`:`<div class="note">云端演示沙盒未打包该音频原件。</div>`;else if(['.md','.txt','.csv','.json','.srt','.vtt'].includes(a.extension)){const text=await fetch(fetchSrc).then(r=>r.text());media=`<pre class="file-text">${esc(text.slice(0,24000))}</pre>`;}else media=directUrl?`<a class="btn" href="${esc(directUrl)}" target="_blank" rel="noopener">打开已登记文件</a>`:`<div class="note">该文件仅在本地索引中登记，云端沙盒未包含二进制原件。</div>`;modal('素材详情',`${media}<div class="section-heading"><h2>${esc(a.title)}</h2>${badge('muted',assetVerificationText(a))}</div><div class="metadata"><div><label>素材来源（用户声明）</label><p>${esc(originNames[a.origin]||originNames.unknown)}</p></div><div><label>使用状态</label><p>${esc(assetVerificationText(a))}</p></div>${!usableAsset(a)?`<div><label>停用原因</label><p>${esc(a.rejection_note||'未登记具体原因')}</p></div>`:''}<div><label>用途与备注</label><p>${esc(a.note||'未填写')}</p></div><div><label>标签</label><p>${esc(a.tags.join(' · ')||'未填写')}</p></div><div><label>原始文件</label><p>${esc(a.path)}</p></div><div><label>来源与范围</label><p>${esc(a.source_url||'本地文件')}<br>市场：${esc(a.market)} · 使用范围：${esc(a.rights)}</p></div><div><label>内容指纹</label><p>${esc(a.sha256)}</p></div></div>${usableAsset(a)?`<div class="card-actions">${videoAssets().includes(a)?`<button class="btn primary" data-remake-asset="${esc(a.id)}">拆解与复刻</button>`:''}<button class="btn danger" data-asset-reject="${esc(a.id)}">停用这份素材</button></div>`:''}`);}
-document.addEventListener('click',async e=>{if(e.target.closest('a'))return;const b=e.target.closest('button,[data-work],[data-asset],[data-toggle-pain],[data-pick-scene]');if(!b||b.dataset.desk)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.homeStat){route='tasks';selected=null;taskGroup=b.dataset.homeStat;taskSub='all';window.scrollTo(0,0);return render();}if(b.dataset.homeModule){const mod=b.dataset.homeModule;if(mod==='score')return window.__shixuDemo?.openEvalModal();if(mod==='needs')return document.querySelector('[data-new-product]')?.click();if(mod==='review'||mod==='ads'||mod==='shop'){route='diagnosis';selected=null;window.scrollTo(0,0);return render();}return workForm(null,{module:mod});}if(b.dataset.work||b.dataset.asset||b.dataset.route)$('#dialog').close();if(b.dataset.route){if(b.dataset.route==='settings'&&b.dataset.section)settingsTab=b.dataset.section;if(b.dataset.route==='assistant')agentEntry=b.dataset.checkWork?{workId:b.dataset.checkWork}:b.hasAttribute('data-check-queue')?'queue':null;if(b.dataset.route==='library'&&route!=='library')category=search=methodFilter='';route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;if(!b.closest('.resume'))delete viewingStageByWork[b.dataset.work];window.scrollTo(0,0);return render();}if(b.dataset.stepStage){
+document.addEventListener('click',async e=>{if(e.target.closest('a'))return;const b=e.target.closest('button,[data-work],[data-asset],[data-toggle-pain],[data-pick-scene]');if(!b||b.dataset.desk)return;try{if(b.hasAttribute('data-close'))return $('#dialog').close();if(b.dataset.homeStat){route='tasks';selected=null;taskGroup=b.dataset.homeStat;taskSub='all';window.scrollTo(0,0);return render();}if(b.dataset.homeModule){const mod=b.dataset.homeModule;if(mod==='score')return window.__shixuDemo?.openEvalModal();if(mod==='needs')return document.querySelector('[data-new-product]')?.click();if(mod==='review'||mod==='ads'||mod==='shop'){route='diagnosis';selected=null;window.scrollTo(0,0);return render();}return workForm(null,{module:mod});}if(b.dataset.work||b.dataset.asset||b.dataset.route)$('#dialog').close();if(b.dataset.route){productId='';if(b.dataset.route==='settings'&&b.dataset.section)settingsTab=b.dataset.section;if(b.dataset.route==='assistant')agentEntry=b.dataset.checkWork?{workId:b.dataset.checkWork}:b.hasAttribute('data-check-queue')?'queue':null;if(b.dataset.route==='library'&&route!=='library')category=search=methodFilter='';route=b.dataset.route;selected=null;window.scrollTo(0,0);return render();}if(b.dataset.work){route='tasks';selected=b.dataset.work;if(!b.closest('.resume'))delete viewingStageByWork[b.dataset.work];window.scrollTo(0,0);return render();}if(b.dataset.stepStage){
  const wid=b.dataset.workId||selected;
  if(state.works.find(x=>x.id===wid)?.module===b.dataset.stepStage)delete viewingStageByWork[wid];
  else viewingStageByWork[wid]=b.dataset.stepStage;

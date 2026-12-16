@@ -119,7 +119,7 @@ test('仅通过两个官方地址向指定用户发送卡片，保留同一去�
   const [auth, send] = calls;
   for (const call of calls) {
     assert.equal(call.method,'POST');
-    assert.equal(call.redirect,'error');
+    assert.equal(call.redirect,'manual');
     assert(call.signal instanceof AbortSignal);
     assert.match(call.headers['Content-Type'], /^application\/json/);
   }
@@ -133,7 +133,7 @@ test('仅通过两个官方地址向指定用户发送卡片，保留同一去�
 
 test('未取得令牌或消息回执时不重试，错误不泄露接口响应和凭据', async () => {
   for (const sequence of [
-    [{ok:false}], [response({code:123, msg:'private'})], [response({code:0})],
+    [{ok:false}], [new Response(null,{status:307,headers:{Location:'https://unrelated.example'}})], [response({code:123, msg:'private'})], [response({code:0})],
     [response(authorized), response({code:0, data:{}})], [response(authorized), response({code:1, msg:'private'})],
     [response(authorized), new Error('private')]
   ]) {

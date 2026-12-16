@@ -10,7 +10,7 @@ const block=text=>({tag:'div',text:plain(text)});
 const name='shixu_personal';
 const ttl=30*60*1000;
 const id=(...values)=>createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0,40);
-const linkTo=item=>({tag:'markdown',content:'[打开本机工作台 · 查看全过程]('+productLink(item.id)+')'});
+const linkTo=item=>({tag:'markdown',content:'[打开云端工作台 · 查看全过程]('+productLink(item.id)+')'});
 const shortcuts=['查看任务','只看草稿','只看待确认'];
 const inputCard=(heading,lines,token,button,placeholder,required)=>{
   function action(label,extra={},style='default'){
@@ -79,11 +79,11 @@ export async function runPersonalModel(work,request=fetch){
 
 // Only approved personal events enter this function. A message by itself never triggers a model call.
 export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,clock=Date.now,readWorks,products}){
-  if(!/^ou_[a-zA-Z0-9_-]+$/.test(owner))throw Error('请先确认本机工作台的飞书接收人。');
+  if(!/^ou_[a-zA-Z0-9_-]+$/.test(owner))throw Error('请先确认云端工作台的飞书接收人。');
   const log=(thread,step,detail)=>ledger.log({owner,thread,step,detail});
   async function offer(thread,round,heading,lines,question='',again=false,item=null){
     const token=randomUUID();
-    const card=inputCard(heading,[...lines,'30 分钟内限用一次。查任务只读本机。新品由本机工作台执行，普通提问使用云端对话。'],
+    const card=inputCard(heading,[...lines,'30 分钟内限用一次。只查你的云端作品。新品由云端工作台执行，普通提问使用云端对话。'],
       token,question?'确认提交':again?'继续提问':'发给拾序',again?'输入你的追问':'输入问题，比如这条视频怎么复盘？',!question);
     if(item){
       card.body.elements.splice(-2,1,linkTo(item));
@@ -96,7 +96,7 @@ export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,cloc
     log(thread,'飞书已接收卡片',{messageId,round,heading});
     return {messageId,thread,round};
   }
-  const welcome=()=>offer(randomUUID(),1,'个人试用',['点下方按钮查看本机作品，也可以直接在私聊里发问题。']);
+  const welcome=()=>offer(randomUUID(),1,'个人试用',['点下方按钮查看云端作品，也可以直接在私聊里发问题。']);
   async function handle(raw){
     const event=toPersonalEvent(raw,owner);
     if(!event)return null;
@@ -110,7 +110,7 @@ export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,cloc
         if(!found)return offer(thread,1,'最近新品',['还没有新品。输入「新品：」加产品名试试。']);
         const item=products.get(found.id);
         return offer(thread,1,'最近新品',[item.title,item.error||(item.phase==='done'?'脚本第 '+item.drafts.length+' 版 · '+(item.drafts.at(-1)?.structured?.hook_line||'已保存'):'工作台正在处理。'),
-          item.error?'在此卡片输入「继续」，由本机工作台接着执行。':'输入「改稿：」和修改要求可以在原作品中生成新版。'],'',true,item);
+          item.error?'在此卡片输入「继续」，由云端工作台接着执行。':'输入「改稿：」和修改要求可以在原作品中生成新版。'],'',true,item);
       }
       const parsed=products&&parseProductRequest(ask);
       if(parsed)return offer(thread,1,'新品 · 确认计划',[
@@ -131,8 +131,8 @@ export function createPersonalAgent({owner,ledger,send,run=runPersonalModel,cloc
       const list=all.filter(w=>!filter||w.status===filter).slice().sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')));
       const labels={ready:'已有结果',queued:'排队中',running:'生成中',draft:'草稿',waiting_user:'待确认',cancelled:'已暂停',failed:'未完成'};
       const shown=list.slice(0,6);
-      log(thread,'查询本机作品',{round,question,total:list.length,workIds:shown.map(w=>w.id)});
-      return offer(thread,round+1,'本机作品 · 第 '+round+' 轮',[
+      log(thread,'查询云端作品',{round,question,total:list.length,workIds:shown.map(w=>w.id)});
+      return offer(thread,round+1,'云端作品 · 第 '+round+' 轮',[
         (filter?labels[filter]:'全部作品')+'共 '+list.length+' 条'+(list.length>6?'，显示最近 6 条':'')+'。',
         shown.map((w,i)=>(i+1)+'. '+String(w.title||'未命名').slice(0,80)+' · '+(labels[w.status]||'状态待核对')).join('\n'),
         '可以继续输入「只看草稿」「只看待确认」或「查看任务」。本次未调用模型。'

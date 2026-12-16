@@ -1,5 +1,3 @@
-import {parseProductRequest} from './product-brief.js';
-const local=['127.0.0.1','localhost'].includes(location.hostname)&&location.port==='8765';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const minute=t=>new Date(t).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
 const time=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
@@ -7,26 +5,23 @@ const origin=i=>i.via==='feishu'?'飞书私聊':'工作台';
 const phase=i=>i.stale?'已存档':({needs:'正在调研',script:'正在写稿',error:'需处理',done:'脚本已生成'})[i.phase];
 const labels={needs:'买家调研',script:'分镜脚本',trace:'过程与归因'};
 const entry='?view=assistant';
-const projectUrl=id=>'/?work='+encodeURIComponent(id);
-const personalURL=id=>'http://127.0.0.1:8765/'+(id?'?work='+encodeURIComponent(id):entry);
-const modelName=id=>id==='codex-default'?'工作台默认模型 · Codex':id;
-export function personalPlan(brief){
-  return personalURL()+'#'+new URLSearchParams({brief});
-}
-async function productRequest(id='',input){
-  if(!local)throw Error('请在个人工作台查看。');
-  let res;
+export const projectUrl=id=>entry+'&product='+encodeURIComponent(id);
+const bot='https://applink.feishu.cn/client/bot/open?appId=cli_aa607fe9ce385cb1';
+const modelName=id=>id==='codex-default'?'Codex':id;
+export async function cloudRequest(op,id='',input){
+  let response;
   try{
-    res=await fetch('/api/agent-products'+(id?'/'+encodeURIComponent(id):''),{
-      method:input?'POST':'GET',credentials:'omit',redirect:'error',cache:'no-store',
-      headers:{'x-video-ops':'1',...(input?{'content-type':'application/json'}:{})},
-      ...(input?{body:JSON.stringify(input)}:{}),signal:AbortSignal.timeout(12000)
+    response=await fetch('/api/agent?op='+op+(id?'&id='+encodeURIComponent(id):''),{
+      method:input?'POST':'GET',credentials:'same-origin',redirect:'error',cache:'no-store',
+      headers:{'x-shixu':'1',...(input?{'content-type':'application/json'}:{})},
+      ...(input?{body:JSON.stringify(input)}:{}),signal:AbortSignal.timeout(20000)
     });
-  }catch{throw Error('本机工作台未连接。请确认工作台已启动，或在本机直接打开。')}
-  const data=await res.json();
-  if(!res.ok)throw Error(data.error||'无法读取作品。');
+  }catch{throw Error('暂时无法连接云端，请检查网络。')}
+  const data=await response.json();
+  if(!response.ok)throw Object.assign(Error(data.error||'云端工作台暂时无法响应。'),{status:response.status});
   return data;
 }
+const productRequest=(id='',input)=>cloudRequest('products',id,input);
 export const workHtml=id=>'<div class="pf" data-product-view="'+esc(id)+'" aria-busy="true">正在读取作品…</div>';
 export const queueHtml=(mode='compact')=>'<div class="pf" data-product-queue="'+mode+'"></div>';
 const safeLink=(url,text)=>{
@@ -36,31 +31,63 @@ const safeLink=(url,text)=>{
   }catch{}
   return '';
 };
-function unavailable(msg,id){
-  return `<div class="pf-fail"><span role="alert">${esc(msg)}</span> <a href="${personalURL(id)}" target="_blank" rel="noopener noreferrer">打开本机工作台 ↗</a></div>`;
+function unavailable(msg){
+  return `<div class="pf-fail"><span role="alert">${esc(msg)}</span></div>`;
 }
 function row(i){
   return `<a class="pf-row" href="${projectUrl(i.id)}"><span><b>${esc(i.title)}</b><small>${origin(i)} · ${minute(i.updated_at)}</small></span>
   <span class="pf-state ${i.phase==='error'?'pf-warn':''}">${phase(i)} ›</span></a>`;
 }
-export async function mountProducts(node){
-  if(!node)return;
-  const side=node.dataset.productQueue==='compact';
-  const title=side?'个人作品':'个人作品 · 飞书与工作台';
-  const bar=`<div class="pf-line"><h2>${title}</h2><button class="small-link" type="button" data-pf-load>刷新</button></div>`;
-  if(!local){
-    node.innerHTML=`<div class="pf-line"><h2>${title}</h2><a href="${personalURL()}" target="_blank" rel="noopener noreferrer" data-pf-open>打开个人工作台 ↗</a></div>
-     <p class="pf-note">查看飞书提交的新品、调研依据和历次脚本。需在已启动拾序的电脑上打开。</p>`;
-    return;
-  }else{
-    if(!node.innerHTML)node.textContent='正在读取个人作品…';
+export function signIn(node,done){
+  node.innerHTML=`<section class="pf-connect"><div class="pf-line"><h2>云端作品</h2><button type="button" class="btn small" data-pf-pair>用飞书登录</button></div>
+    <p class="pf-note">登录后可在这里查看飞书发起的调研和脚本。关掉电脑后，任务也会继续。</p>
+    <div data-pf-login aria-live="polite"></div></section>`;
+  const button=node.querySelector('[data-pf-pair]'),box=node.querySelector('[data-pf-login]');
+  const fail=e=>{box.textContent=e.message;button.disabled=false;button.textContent='重新获取'};
+  button.onclick=async()=>{
+    button.disabled=true;
     try{
-      const {items}=await productRequest();
-      if(!node.isConnected)return;
-      node.innerHTML=bar+(items.length?(side?items.slice(0,4):items).map(row).join(''):'<p class="pf-note">还没有新品。可以在这里或飞书私聊里提交。</p>');
-    }catch(e){node.innerHTML=bar+unavailable(e.message)}
+      const pair=await cloudRequest('pair','',{});
+      const text='登录拾序 '+pair.code;
+      box.innerHTML=`<p>把下面这句话发给你的拾序机器人，5 分钟内有效。只发送自己申请的登录码。</p>
+        <div class="pf-pair"><code>${esc(text)}</code><button type="button" class="small-link" data-copy-code>复制</button></div>
+        <a href="${bot}" target="_blank" rel="noopener noreferrer">打开飞书机器人 ↗</a>`;
+      box.querySelector('button').onclick=async e=>{
+        const b=e.currentTarget;
+        try{await navigator.clipboard.writeText(text);b.textContent='已复制'}catch{b.textContent='请选中复制'}
+      };
+      button.textContent='等待验证';
+      const poll=async()=>{
+        if(!box.isConnected)return;
+        if(Date.now()>pair.expires)return fail(Error('登录码已过期。'));
+        try{if((await cloudRequest('session')).signed){if(box.isConnected)done();return}}
+        catch(e){return fail(e)}
+        setTimeout(poll,3500);
+      };
+      setTimeout(poll,2300);
+    }catch(e){fail(e)}
+  };
+}
+export async function mountProducts(node){
+  if(!node||node.querySelector('[data-pf-pair]:disabled'))return;
+  const side=node.dataset.productQueue==='compact';
+  const bar=`<div class="pf-line"><h2>云端作品</h2><div class="pf-actions"><button class="small-link" type="button" data-pf-load>刷新</button><button type="button" class="small-link" data-pf-exit>退出</button></div></div>`;
+  if(!node.innerHTML)node.textContent='正在读取云端作品…';
+  try{
+    const {items}=await productRequest();
+    if(!node.isConnected)return;
+    node.innerHTML=bar+(items.length?(side?items.slice(0,4):items).map(row).join(''):'<p class="pf-note">还没有云端作品。可以在这里或飞书私聊提交新品。</p>')+
+      (side&&items.length>4?'<a href="?view=tasks">查看全部云端作品 →</a>':'');
+    const refresh=node.querySelector('[data-pf-load]');
+    refresh.onclick=()=>mountProducts(node);
+    node.querySelector('[data-pf-exit]').onclick=async()=>{
+      try{await cloudRequest('logout','',{});location.reload()}catch(e){node.innerHTML=unavailable(e.message)}
+    };
+    setTimeout(()=>{if(refresh.isConnected&&!document.hidden)void mountProducts(node)},items.some(i=>['needs','script'].includes(i.phase))?4500:20000);
+  }catch(e){
+    if(e.status===401)return signIn(node,()=>{node.innerHTML='';void mountProducts(node)});
+    node.innerHTML=unavailable(e.message);
   }
-  node.querySelector('[data-pf-load]').onclick=()=>mountProducts(node);
 }
 function research(item){
  const r=item.research;
@@ -194,48 +221,13 @@ export function mountProduct(root){
        draw();
      }
    }catch(e){
-     if(!item)fail(e);
+     if(e.status===401){
+       root.removeAttribute('aria-busy');
+       item=null;
+       signIn(root,()=>void update());
+     }else if(!item)fail(e);
      else if(!root.querySelector('.pf-offline'))root.insertAdjacentHTML('afterbegin','<p class="pf-fail pf-offline" role="status">连接已中断，当前为上次读取的内容。请稍后刷新。</p>');
    }finally{loading=false;if(item&&!root.querySelector('.pf-offline'))watch()}
  }
  void update();
-}
-
-export function productIntake(){
- return `<div class="pf"><form class="pf-sheet pf-intake">
-    <h2>提交新品</h2><label>产品名称和要求<textarea name="text" maxlength="1800" required placeholder="例如，折叠宠物碗，面向美国 TikTok，调研后写一条 15 秒英文脚本" rows="3"></textarea></label>
-    <div class="pf-line"><span>买家调研 → 分镜脚本 → 版本留档</span><button class="btn primary" type="submit">预览任务</button></div>
-    <div class="pf-preview" aria-live="polite"></div></form></div>`;
-}
-export function submitProduct(root,preview=false){
- if(!root||root.dataset.started)return;
- root.dataset.started='1';
- const box=root.querySelector('.pf-preview');
- const input=root.elements.text;
- const trigger=root.querySelector('[type=submit]');
- input.oninput=()=>{box.innerHTML='';trigger.hidden=false};
- root.onsubmit=e=>{
-   e.preventDefault();
-   const raw=input.value.trim();
-   const parsed=parseProductRequest(raw)||parseProductRequest('新品：'+raw);
-   if(!parsed){box.textContent='请先写清产品名称和任务，单独调研或写稿请从作品任务发起。';return}
-   trigger.hidden=true;
-   box.innerHTML=`<h3>${esc(parsed.title)}</h3><p>${esc(parsed.market)} · ${esc(parsed.platform)} · ${parsed.creative_requirements.max_duration_seconds} 秒</p>
-     <p>调研与脚本探索稿保存在同一件作品，最多使用两次文字模型。</p>
-     <button class="btn primary" type="button">确认并开始</button><p role="alert"></p>`;
-   const button=box.querySelector('button'),requestId=crypto.randomUUID();
-   button.onclick=async()=>{
-      input.disabled=button.disabled=true;
-      try{const item=await productRequest('',{confirmed:true,requestId,text:parsed.brief});location.assign(projectUrl(item.id))}
-      catch(e){box.querySelector('[role=alert]').textContent=e.message;input.disabled=button.disabled=false}
-   };
- };
- if(preview&&local){
-   const brief=new URLSearchParams(location.hash.slice(1)).get('brief');
-   if(!brief)return;
-   history.replaceState(null,'',location.pathname+location.search);
-   if(brief.length>input.maxLength){box.textContent='任务要求超过 1800 字，请精简后再提交。';return}
-   input.value=brief;
-   root.requestSubmit();
- }
 }

@@ -5,7 +5,7 @@ const iso=()=>new Date().toISOString();
 const asText=x=>typeof x==='string'?x.trim():'';
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const nonempty=x=>Array.isArray(x)&&x.length>0;
-export const productLink=id=>'http://127.0.0.1:8765/?work='+encodeURIComponent(id);
+export const productLink=id=>'https://shixu-demo-live.vercel.app/?view=assistant&product='+encodeURIComponent(id);
 const labels={needs:'调研',script:'脚本'};
 const prompt=kind=>kind==='needs'?
  '优先检索目标市场的产品原页、买家评论和反例。将来源性质、具体场景、替代品与适用边界写在调研理由中。':
