@@ -43,7 +43,7 @@
 
 在[设置里的飞书连接](https://shixu-demo-live.vercel.app/?view=settings&section=feishu)打开机器人或核对企业回调。个人试用和企业回调使用不同的连接方式，同一个应用只使用已启用的方式。
 
-个人试用使用 Windows 本机工作台已绑定的应用和接收人，依赖 Node.js 24 或更高版本及工作台安装的飞书官方 CLI。启动原工作台后，在此仓库运行 `node companion/feishu-personal.mjs "<本机工作台目录>" --check` 检查身份、订阅和发送预览。将末尾改为 `--start`，卡片监听就绪才向本人发送一张输入卡。保持终端运行，按 Ctrl+C 结束。每张卡限本人在原消息提交一次，30 分钟内有效。有私聊消息订阅时也能发文字开启新对话。提交后将问题及至多最近两轮内容交给公开版文字接口，使用访客额度。提问、答复和调用回执保存在用户目录下的 `.shixu/feishu-personal.sqlite`，无浏览器作品和团队账本同步。请勿提交敏感资料。
+个人试用使用 Windows 本机工作台已绑定的应用和接收人，依赖 Node.js 24 或更高版本及工作台安装的飞书官方 CLI。启动原工作台后，在此仓库运行 `node companion/feishu-personal.mjs "<本机工作台目录>" --check` 检查身份、订阅和发送预览。将末尾改为 `--start`，卡片监听就绪才向本人发送一张输入卡。接收由本机工作台已有的卡片监听负责。工作台需在官方客户端的卡片就绪事件中接入 `companion/feishu-session.mjs` 的 `connectPersonal`，将带有 `shixu_personal` 标识的原卡事件交给会话处理，并在连接关闭时结束会话。未接入时不会发送卡片。每张卡限本人在原消息提交一次，30 分钟内有效。有私聊消息订阅时也能发文字开启新对话。「查看任务」「只看草稿」「只看待确认」仅查询本机作品，不调用模型。其他问题及至多最近两轮模型对话交给公开版文字接口，使用访客额度。提问、答复和调用回执保存在用户目录下的 `.shixu/feishu-personal.sqlite`，无浏览器作品和团队账本同步。请勿提交敏感资料。
 
 企业自建应用需启用机器人、接收私聊消息与发送消息权限。将消息事件 `im.message.receive_v1` 和卡片回调 `card.action.trigger` 的 2.0 加密请求都发送至 `https://shixu-demo-live.vercel.app/api/feishu/events`。服务端设置 `FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_TENANT_KEY`、`FEISHU_VERIFICATION_TOKEN`、`FEISHU_ENCRYPT_KEY`。`SHIXU_FEISHU_MEMBERS` 是应用内员工 open_id 到团队成员编号的 JSON 对象。先开通团队账本并分配成员点数，再对指定成员验证收发。
 
